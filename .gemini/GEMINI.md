@@ -3,9 +3,13 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 
 ## TypeScript Best Practices
 
-- Use strict type checking
-- Prefer type inference when the type is obvious
-- Avoid the `any` type; use `unknown` when type is uncertain
+- Use TypeScript (`.ts`) for all application logic, configuration, and tests; do not add plain `.js` files
+- Use strict type checking (keep `strict` and Angular strict compiler options enabled)
+- Prefer type inference when the type is obvious; add explicit return types for public methods and exported functions
+- Avoid the `any` type; use `unknown` with type guards/narrowing when type is uncertain
+- Avoid unsafe type assertions (`as`); prefer proper typing or runtime checks
+- Respect `noImplicitOverride`, `noImplicitReturns`, and `noPropertyAccessFromIndexSignature`
+- Prefer `readonly` for properties and arrays that should not be mutated, and union/literal types over enums where appropriate
 
 ## Angular Best Practices
 
@@ -47,6 +51,13 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 - Use native control flow (`@if`, `@for`, `@switch`) instead of `*ngIf`, `*ngFor`, `*ngSwitch`
 - Use the async pipe to handle observables
 - Do not assume globals like (`new Date()`) are available.
+
+## Styling & UI (Angular Material)
+
+- Use Angular Material (`@angular/material`) components and theming for UI and styles
+- Prefer Angular Material components (e.g., buttons, form fields, tables, dialogs, tabs, chips, menus) over custom-styled native HTML elements
+- Customize appearance using Angular Material theming APIs, CSS custom properties (`--mat-*`), and component tokens instead of overriding internal `.mat-mdc-*` styles with fragile selectors or `::ng-deep`
+- Keep custom SCSS minimal and focused on layout (grid/flex, spacing) and domain-specific views such as print layouts
 
 ## Services
 

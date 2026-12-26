@@ -1,54 +1,137 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDividerModule } from '@angular/material/divider';
+import { MatIconModule } from '@angular/material/icon';
+import { MatListModule } from '@angular/material/list';
+import { MatSidenav, MatSidenavModule } from '@angular/material/sidenav';
+import { MatToolbarModule } from '@angular/material/toolbar';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { map } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    MatSidenavModule,
+    MatToolbarModule,
+    MatListModule,
+    MatIconModule,
+    MatButtonModule,
+    MatDividerModule,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="crm-layout">
-      <aside class="sidebar no-print" aria-label="Головна навігація CRM">
-        <div class="sidebar-brand">
-          <span class="sidebar-logo">Єврокомп</span>
-          <span class="sidebar-tag">CRM</span>
-        </div>
-
-        <nav class="sidebar-nav">
-          <a routerLink="/crm/catalog" routerLinkActive="active" class="nav-link">
-            <span>Каталог товарів</span>
-            <span class="nav-count">{{ productsCount() }}</span>
-          </a>
-          <a routerLink="/crm/sales" routerLinkActive="active" class="nav-link">
-            <span>Продажі</span>
-            <span class="nav-count">{{ activeSalesCount() }}</span>
-          </a>
-          <a routerLink="/crm/service" routerLinkActive="active" class="nav-link">
-            <span>Сервіс</span>
-            <span class="nav-count">{{ activeServicesCount() }}</span>
-          </a>
-          <a routerLink="/crm/archive" routerLinkActive="active" class="nav-link">
-            <span>Архів замовлень</span>
-            <span class="nav-count">{{ archiveCount() }}</span>
-          </a>
-        </nav>
-
-        <div class="sidebar-footer">
-          <div class="user-info">
-            <span class="user-label">Користувач</span>
-            <span class="user-name">{{ currentUser() }}</span>
+    <mat-sidenav-container class="crm-layout">
+      <mat-sidenav
+        #sidenav
+        class="sidebar no-print"
+        [mode]="isMobile() ? 'over' : 'side'"
+        [opened]="!isMobile()"
+      >
+        <div class="sidebar-inner">
+          <div class="sidebar-brand">
+            <span class="sidebar-logo">Єврокомп</span>
+            <span class="sidebar-tag">CRM</span>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm logout-btn" (click)="logout()">
-            Вийти
-          </button>
-        </div>
-      </aside>
 
-      <main class="crm-main">
-        <router-outlet></router-outlet>
-      </main>
-    </div>
+          <mat-divider />
+
+          <nav aria-label="Головна навігація CRM">
+            <mat-nav-list>
+              <a
+                mat-list-item
+                routerLink="/crm/catalog"
+                routerLinkActive
+                #catalogRla="routerLinkActive"
+                [activated]="catalogRla.isActive"
+                (click)="closeSidenavOnMobile(sidenav)"
+              >
+                <mat-icon matListItemIcon aria-hidden="true">inventory_2</mat-icon>
+                <span matListItemTitle>Каталог товарів</span>
+                <span matListItemMeta class="nav-count">{{ productsCount() }}</span>
+              </a>
+
+              <a
+                mat-list-item
+                routerLink="/crm/sales"
+                routerLinkActive
+                #salesRla="routerLinkActive"
+                [activated]="salesRla.isActive"
+                (click)="closeSidenavOnMobile(sidenav)"
+              >
+                <mat-icon matListItemIcon aria-hidden="true">point_of_sale</mat-icon>
+                <span matListItemTitle>Продажі</span>
+                <span matListItemMeta class="nav-count">{{ activeSalesCount() }}</span>
+              </a>
+
+              <a
+                mat-list-item
+                routerLink="/crm/service"
+                routerLinkActive
+                #serviceRla="routerLinkActive"
+                [activated]="serviceRla.isActive"
+                (click)="closeSidenavOnMobile(sidenav)"
+              >
+                <mat-icon matListItemIcon aria-hidden="true">build</mat-icon>
+                <span matListItemTitle>Сервіс</span>
+                <span matListItemMeta class="nav-count">{{ activeServicesCount() }}</span>
+              </a>
+
+              <a
+                mat-list-item
+                routerLink="/crm/archive"
+                routerLinkActive
+                #archiveRla="routerLinkActive"
+                [activated]="archiveRla.isActive"
+                (click)="closeSidenavOnMobile(sidenav)"
+              >
+                <mat-icon matListItemIcon aria-hidden="true">archive</mat-icon>
+                <span matListItemTitle>Архів замовлень</span>
+                <span matListItemMeta class="nav-count">{{ archiveCount() }}</span>
+              </a>
+            </mat-nav-list>
+          </nav>
+
+          <div class="sidebar-footer">
+            <mat-divider />
+            <div class="user-info">
+              <span class="user-label">Користувач</span>
+              <span class="user-name">{{ currentUser() }}</span>
+            </div>
+            <button mat-stroked-button type="button" class="logout-btn" (click)="logout()">
+              <mat-icon>logout</mat-icon>
+              Вийти
+            </button>
+          </div>
+        </div>
+      </mat-sidenav>
+
+      <mat-sidenav-content class="crm-content">
+        @if (isMobile()) {
+          <mat-toolbar class="mobile-toolbar no-print">
+            <button
+              mat-icon-button
+              type="button"
+              aria-label="Відкрити меню навігації"
+              (click)="sidenav.toggle()"
+            >
+              <mat-icon>menu</mat-icon>
+            </button>
+            <span class="mobile-title">Єврокомп CRM</span>
+          </mat-toolbar>
+        }
+
+        <main class="crm-main">
+          <router-outlet />
+        </main>
+      </mat-sidenav-content>
+    </mat-sidenav-container>
   `,
   styleUrl: './shell.component.scss',
 })
@@ -56,6 +139,14 @@ export class ShellComponent {
   private readonly auth = inject(AuthService);
   private readonly store = inject(CrmStoreService);
   private readonly router = inject(Router);
+  private readonly breakpointObserver = inject(BreakpointObserver);
+
+  protected readonly isMobile = toSignal(
+    this.breakpointObserver
+      .observe('(max-width: 900px)')
+      .pipe(map((result) => result.matches)),
+    { initialValue: false },
+  );
 
   protected readonly currentUser = computed(() => this.auth.currentUser() ?? 'Адміністратор');
   protected readonly productsCount = computed(() => this.store.products().length);
@@ -64,6 +155,12 @@ export class ShellComponent {
   protected readonly archiveCount = computed(
     () => this.store.archivedSales().length + this.store.archivedServices().length,
   );
+
+  protected closeSidenavOnMobile(sidenav: MatSidenav): void {
+    if (this.isMobile()) {
+      void sidenav.close();
+    }
+  }
 
   protected logout(): void {
     this.auth.logout();

@@ -4,17 +4,19 @@ const AUTH_STORAGE_KEY = 'evrocomp_crm_user';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  readonly currentUser = signal<string | null>(this.readStoredUser());
+  private readonly _currentUser = signal<string | null>(this.readStoredUser());
+
+  readonly currentUser = this._currentUser.asReadonly();
 
   login(username?: string): void {
     const trimmed = username?.trim();
     const resolvedUser = trimmed ? trimmed : 'Адміністратор';
-    this.currentUser.set(resolvedUser);
+    this._currentUser.set(resolvedUser);
     this.writeStoredUser(resolvedUser);
   }
 
   logout(): void {
-    this.currentUser.set(null);
+    this._currentUser.set(null);
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
     } catch {

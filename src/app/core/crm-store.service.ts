@@ -1,21 +1,129 @@
 import { Injectable, computed, signal } from '@angular/core';
 import {
   Product,
+  SaleItem,
   SaleOrder,
   SaleStatus,
   ServiceOrder,
   ServiceStatus,
+  isDeviceType,
+  isPaymentMethod,
+  isProductCategory,
+  isSaleStatus,
+  isServiceStatus,
 } from './models';
 
 const STORAGE_KEY = 'evrocomp_crm_data_v1';
 
 interface PersistedState {
-  products: Product[];
-  sales: SaleOrder[];
-  services: ServiceOrder[];
+  readonly products: readonly Product[];
+  readonly sales: readonly SaleOrder[];
+  readonly services: readonly ServiceOrder[];
 }
 
-const INITIAL_PRODUCTS: Product[] = [
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonNegativeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+function isProduct(value: unknown): value is Product {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    isString(value['id']) &&
+    isString(value['sku']) &&
+    isString(value['name']) &&
+    isProductCategory(value['category']) &&
+    isNonNegativeNumber(value['price']) &&
+    isNonNegativeNumber(value['stock']) &&
+    isNonNegativeNumber(value['warrantyMonths']) &&
+    isString(value['description'])
+  );
+}
+
+function isSaleItem(value: unknown): value is SaleItem {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    isString(value['productId']) &&
+    isString(value['productName']) &&
+    isString(value['sku']) &&
+    isNonNegativeNumber(value['qty']) &&
+    isNonNegativeNumber(value['price']) &&
+    isNonNegativeNumber(value['warrantyMonths'])
+  );
+}
+
+function isSaleOrder(value: unknown): value is SaleOrder {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const items = value['items'];
+  return (
+    isString(value['id']) &&
+    isString(value['number']) &&
+    isString(value['createdAt']) &&
+    isString(value['customerName']) &&
+    isString(value['customerPhone']) &&
+    isPaymentMethod(value['paymentMethod']) &&
+    isSaleStatus(value['status']) &&
+    Array.isArray(items) &&
+    items.every(isSaleItem) &&
+    isNonNegativeNumber(value['discount']) &&
+    isNonNegativeNumber(value['total']) &&
+    isString(value['notes'])
+  );
+}
+
+function isServiceOrder(value: unknown): value is ServiceOrder {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    isString(value['id']) &&
+    isString(value['number']) &&
+    isString(value['createdAt']) &&
+    isString(value['customerName']) &&
+    isString(value['customerPhone']) &&
+    isDeviceType(value['deviceType']) &&
+    isString(value['deviceModel']) &&
+    isString(value['serialNumber']) &&
+    isString(value['issueDescription']) &&
+    isString(value['diagnostics']) &&
+    isString(value['workDone']) &&
+    isNonNegativeNumber(value['estimatedCost']) &&
+    isServiceStatus(value['status']) &&
+    isString(value['technician'])
+  );
+}
+
+function isPersistedState(value: unknown): value is PersistedState {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const products = value['products'];
+  const sales = value['sales'];
+  const services = value['services'];
+  return (
+    Array.isArray(products) &&
+    products.every(isProduct) &&
+    Array.isArray(sales) &&
+    sales.every(isSaleOrder) &&
+    Array.isArray(services) &&
+    services.every(isServiceOrder)
+  );
+}
+
+const INITIAL_PRODUCTS: readonly Product[] = [
   {
     id: 'p-1',
     sku: 'NB-LEN-15',
@@ -78,7 +186,7 @@ const INITIAL_PRODUCTS: Product[] = [
   },
 ];
 
-const INITIAL_SALES: SaleOrder[] = [
+const INITIAL_SALES: readonly SaleOrder[] = [
   {
     id: 's-1',
     number: 'П-2026-001',
@@ -133,7 +241,7 @@ const INITIAL_SALES: SaleOrder[] = [
   },
 ];
 
-const INITIAL_SERVICES: ServiceOrder[] = [
+const INITIAL_SERVICES: readonly ServiceOrder[] = [
   {
     id: 'r-1',
     number: 'С-2026-001',
@@ -172,44 +280,48 @@ const INITIAL_SERVICES: ServiceOrder[] = [
 export class CrmStoreService {
   private readonly initialState = this.loadState();
 
-  readonly products = signal<Product[]>(this.initialState.products);
-  readonly sales = signal<SaleOrder[]>(this.initialState.sales);
-  readonly services = signal<ServiceOrder[]>(this.initialState.services);
+  private readonly _products = signal<readonly Product[]>(this.initialState.products);
+  private readonly _sales = signal<readonly SaleOrder[]>(this.initialState.sales);
+  private readonly _services = signal<readonly ServiceOrder[]>(this.initialState.services);
 
-  readonly activeSales = computed(() =>
-    this.sales().filter((order) => order.status !== 'Архів'),
+  readonly products = this._products.asReadonly();
+  readonly sales = this._sales.asReadonly();
+  readonly services = this._services.asReadonly();
+
+  readonly activeSales = computed<readonly SaleOrder[]>(() =>
+    this._sales().filter((order) => order.status !== 'Архів'),
   );
-  readonly archivedSales = computed(() =>
-    this.sales().filter((order) => order.status === 'Архів'),
+  readonly archivedSales = computed<readonly SaleOrder[]>(() =>
+    this._sales().filter((order) => order.status === 'Архів'),
   );
-  readonly activeServices = computed(() =>
-    this.services().filter((order) => order.status !== 'Архів'),
+  readonly activeServices = computed<readonly ServiceOrder[]>(() =>
+    this._services().filter((order) => order.status !== 'Архів'),
   );
-  readonly archivedServices = computed(() =>
-    this.services().filter((order) => order.status === 'Архів'),
+  readonly archivedServices = computed<readonly ServiceOrder[]>(() =>
+    this._services().filter((order) => order.status === 'Архів'),
   );
 
   addProduct(data: Omit<Product, 'id'>): Product {
     const product: Product = { ...data, id: this.createId('p') };
-    this.products.update((items) => [product, ...items]);
+    this._products.update((items) => [product, ...items]);
     this.saveState();
     return product;
   }
 
   updateProduct(id: string, patch: Omit<Product, 'id'>): void {
-    this.products.update((items) =>
+    this._products.update((items) =>
       items.map((item) => (item.id === id ? { ...patch, id } : item)),
     );
     this.saveState();
   }
 
   deleteProduct(id: string): void {
-    this.products.update((items) => items.filter((item) => item.id !== id));
+    this._products.update((items) => items.filter((item) => item.id !== id));
     this.saveState();
   }
 
   addSale(data: Omit<SaleOrder, 'id' | 'number' | 'createdAt'>): SaleOrder {
-    const nextNum = this.sales().length + 1;
+    const nextNum = this._sales().length + 1;
     const year = new Date().getFullYear();
     const order: SaleOrder = {
       ...data,
@@ -218,10 +330,10 @@ export class CrmStoreService {
       createdAt: new Date().toISOString(),
     };
 
-    this.sales.update((items) => [order, ...items]);
+    this._sales.update((items) => [order, ...items]);
 
     // Deduct sold quantities from catalog stock.
-    this.products.update((items) =>
+    this._products.update((items) =>
       items.map((product) => {
         const soldQty = order.items
           .filter((i) => i.productId === product.id)
@@ -236,21 +348,21 @@ export class CrmStoreService {
   }
 
   updateSaleStatus(id: string, status: SaleStatus): void {
-    this.sales.update((items) =>
+    this._sales.update((items) =>
       items.map((item) => (item.id === id ? { ...item, status } : item)),
     );
     this.saveState();
   }
 
   deleteSale(id: string): void {
-    this.sales.update((items) => items.filter((item) => item.id !== id));
+    this._sales.update((items) => items.filter((item) => item.id !== id));
     this.saveState();
   }
 
   addService(
     data: Omit<ServiceOrder, 'id' | 'number' | 'createdAt'>,
   ): ServiceOrder {
-    const nextNum = this.services().length + 1;
+    const nextNum = this._services().length + 1;
     const year = new Date().getFullYear();
     const order: ServiceOrder = {
       ...data,
@@ -258,7 +370,7 @@ export class CrmStoreService {
       number: `С-${year}-${String(nextNum).padStart(3, '0')}`,
       createdAt: new Date().toISOString(),
     };
-    this.services.update((items) => [order, ...items]);
+    this._services.update((items) => [order, ...items]);
     this.saveState();
     return order;
   }
@@ -267,21 +379,21 @@ export class CrmStoreService {
     id: string,
     patch: Omit<ServiceOrder, 'id' | 'number' | 'createdAt'>,
   ): void {
-    this.services.update((items) =>
+    this._services.update((items) =>
       items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     );
     this.saveState();
   }
 
   updateServiceStatus(id: string, status: ServiceStatus): void {
-    this.services.update((items) =>
+    this._services.update((items) =>
       items.map((item) => (item.id === id ? { ...item, status } : item)),
     );
     this.saveState();
   }
 
   deleteService(id: string): void {
-    this.services.update((items) => items.filter((item) => item.id !== id));
+    this._services.update((items) => items.filter((item) => item.id !== id));
     this.saveState();
   }
 
@@ -293,17 +405,9 @@ export class CrmStoreService {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedState>;
-        if (
-          Array.isArray(parsed.products) &&
-          Array.isArray(parsed.sales) &&
-          Array.isArray(parsed.services)
-        ) {
-          return {
-            products: parsed.products,
-            sales: parsed.sales,
-            services: parsed.services,
-          };
+        const parsed: unknown = JSON.parse(raw);
+        if (isPersistedState(parsed)) {
+          return parsed;
         }
       }
     } catch {
@@ -319,9 +423,9 @@ export class CrmStoreService {
   private saveState(): void {
     try {
       const payload: PersistedState = {
-        products: this.products(),
-        sales: this.sales(),
-        services: this.services(),
+        products: this._products(),
+        sales: this._sales(),
+        services: this._services(),
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {

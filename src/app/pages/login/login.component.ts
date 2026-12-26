@@ -1,11 +1,23 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule],
+  imports: [
+    ReactiveFormsModule,
+    MatCardModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatButtonModule,
+    MatIconModule,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="welcome-page">
@@ -20,37 +32,44 @@ import { AuthService } from '../../core/auth.service';
         відносинами з клієнтами
       </h1>
 
-      <form class="auth-block" [formGroup]="form" (ngSubmit)="onSubmit()">
-        <div class="field">
-          <label for="login">Логін</label>
-          <input
-            id="login"
-            type="text"
-            formControlName="login"
-            autocomplete="username"
-            placeholder="Необовʼязково (тимчасово)"
-          >
-        </div>
+      <mat-card appearance="outlined" class="auth-card">
+        <mat-card-content>
+          <form class="auth-form" [formGroup]="form" (ngSubmit)="onSubmit()">
+            <mat-form-field>
+              <mat-label>Логін</mat-label>
+              <mat-icon matPrefix aria-hidden="true">person</mat-icon>
+              <input
+                matInput
+                type="text"
+                formControlName="login"
+                autocomplete="username"
+                placeholder="Необовʼязково (тимчасово)"
+              >
+            </mat-form-field>
 
-        <div class="field">
-          <label for="password">Пароль</label>
-          <input
-            id="password"
-            type="password"
-            formControlName="password"
-            autocomplete="current-password"
-            placeholder="Необовʼязково (тимчасово)"
-          >
-        </div>
+            <mat-form-field>
+              <mat-label>Пароль</mat-label>
+              <mat-icon matPrefix aria-hidden="true">lock</mat-icon>
+              <input
+                matInput
+                type="password"
+                formControlName="password"
+                autocomplete="current-password"
+                placeholder="Необовʼязково (тимчасово)"
+              >
+            </mat-form-field>
 
-        <button type="submit" class="btn btn-primary login-btn">
-          Вхід
-        </button>
+            <button mat-flat-button type="submit" class="login-btn">
+              <mat-icon>login</mat-icon>
+              Вхід
+            </button>
 
-        <p class="auth-hint">
-          Тимчасовий режим: вхід дозволено без заповнення полів логін та пароль.
-        </p>
-      </form>
+            <p class="auth-hint">
+              Тимчасовий режим: вхід дозволено без заповнення полів логін та пароль.
+            </p>
+          </form>
+        </mat-card-content>
+      </mat-card>
     </main>
   `,
   styleUrl: './login.component.scss',

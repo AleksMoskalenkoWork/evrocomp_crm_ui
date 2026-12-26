@@ -1,0 +1,224 @@
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import {
+  MAT_DIALOG_DATA,
+  MatDialogActions,
+  MatDialogClose,
+  MatDialogContent,
+  MatDialogRef,
+  MatDialogTitle,
+} from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { CrmStoreService } from '../../core/crm-store.service';
+import {
+  ACTIVE_SERVICE_STATUSES,
+  DEVICE_TYPES,
+  DeviceType,
+  ServiceOrder,
+  ServiceStatus,
+} from '../../core/models';
+
+@Component({
+  selector: 'app-service-dialog',
+  imports: [
+    ReactiveFormsModule,
+    MatDialogTitle,
+    MatDialogContent,
+    MatDialogActions,
+    MatDialogClose,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatButtonModule,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>
+      {{ data ? 'Редагувати сервісну заявку' : 'Прийом пристрою в сервіс' }}
+    </h2>
+
+    <form [formGroup]="serviceForm" (ngSubmit)="save()">
+      <mat-dialog-content>
+        <div class="form-grid">
+          <mat-form-field>
+            <mat-label>ПІБ клієнта</mat-label>
+            <input
+              matInput
+              type="text"
+              formControlName="customerName"
+              placeholder="Марія Іваненко"
+              required
+            >
+            @if (serviceForm.controls.customerName.hasError('required')) {
+              <mat-error>Вкажіть ПІБ клієнта</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Телефон</mat-label>
+            <input
+              matInput
+              type="tel"
+              formControlName="customerPhone"
+              placeholder="+380 93 000 00 00"
+              required
+            >
+            @if (serviceForm.controls.customerPhone.hasError('required')) {
+              <mat-error>Вкажіть номер телефону</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Тип пристрою</mat-label>
+            <mat-select formControlName="deviceType" required>
+              @for (type of deviceTypes; track type) {
+                <mat-option [value]="type">{{ type }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Модель пристрою</mat-label>
+            <input
+              matInput
+              type="text"
+              formControlName="deviceModel"
+              placeholder="Dell Latitude 5420"
+              required
+            >
+            @if (serviceForm.controls.deviceModel.hasError('required')) {
+              <mat-error>Вкажіть модель пристрою</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Серійний номер (S/N)</mat-label>
+            <input matInput type="text" formControlName="serialNumber" placeholder="CN-012345">
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Майстер</mat-label>
+            <input matInput type="text" formControlName="technician" placeholder="Бондар Сергій">
+          </mat-form-field>
+
+          <mat-form-field class="form-field-full">
+            <mat-label>Опис несправності</mat-label>
+            <textarea
+              matInput
+              rows="2"
+              formControlName="issueDescription"
+              placeholder="Що саме не працює зі слів клієнта..."
+              required
+            ></textarea>
+            @if (serviceForm.controls.issueDescription.hasError('required')) {
+              <mat-error>Опишіть несправність</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field class="form-field-full">
+            <mat-label>Результат діагностики</mat-label>
+            <textarea
+              matInput
+              rows="2"
+              formControlName="diagnostics"
+              placeholder="Виявлені причини несправності..."
+            ></textarea>
+          </mat-form-field>
+
+          <mat-form-field class="form-field-full">
+            <mat-label>Виконані роботи / запчастини</mat-label>
+            <textarea
+              matInput
+              rows="2"
+              formControlName="workDone"
+              placeholder="Чистка, заміна деталей, тестування..."
+            ></textarea>
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Вартість робіт (грн)</mat-label>
+            <input matInput type="number" min="0" step="1" formControlName="estimatedCost">
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Статус</mat-label>
+            <mat-select formControlName="status" required>
+              @for (st of statuses; track st) {
+                <mat-option [value]="st">{{ st }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+      </mat-dialog-content>
+
+      <mat-dialog-actions align="end">
+        <button mat-stroked-button type="button" mat-dialog-close>Скасувати</button>
+        <button mat-flat-button type="submit" [disabled]="serviceForm.invalid">
+          {{ data ? 'Зберегти зміни' : 'Створити заявку' }}
+        </button>
+      </mat-dialog-actions>
+    </form>
+  `,
+})
+export class ServiceDialogComponent {
+  private readonly store = inject(CrmStoreService);
+  private readonly fb = inject(FormBuilder);
+  private readonly dialogRef = inject(MatDialogRef<ServiceDialogComponent, ServiceOrder | null>);
+  protected readonly data = inject<ServiceOrder | null>(MAT_DIALOG_DATA);
+
+  protected readonly statuses = ACTIVE_SERVICE_STATUSES;
+  protected readonly deviceTypes = DEVICE_TYPES;
+
+  protected readonly serviceForm = this.fb.nonNullable.group({
+    customerName: [this.data?.customerName ?? '', Validators.required],
+    customerPhone: [this.data?.customerPhone ?? '', Validators.required],
+    deviceType: this.fb.nonNullable.control<DeviceType>(
+      this.data?.deviceType ?? DEVICE_TYPES[0],
+      Validators.required,
+    ),
+    deviceModel: [this.data?.deviceModel ?? '', Validators.required],
+    serialNumber: [this.data?.serialNumber ?? ''],
+    issueDescription: [this.data?.issueDescription ?? '', Validators.required],
+    diagnostics: [this.data?.diagnostics ?? ''],
+    workDone: [this.data?.workDone ?? ''],
+    estimatedCost: [this.data?.estimatedCost ?? 0, [Validators.min(0)]],
+    status: this.fb.nonNullable.control<ServiceStatus>(
+      this.data && this.data.status !== 'Архів' ? this.data.status : 'Прийнято',
+      Validators.required,
+    ),
+    technician: [this.data?.technician ?? ''],
+  });
+
+  protected save(): void {
+    if (this.serviceForm.invalid) {
+      this.serviceForm.markAllAsTouched();
+      return;
+    }
+
+    const value = this.serviceForm.getRawValue();
+    const payload = {
+      customerName: value.customerName.trim(),
+      customerPhone: value.customerPhone.trim(),
+      deviceType: value.deviceType,
+      deviceModel: value.deviceModel.trim(),
+      serialNumber: value.serialNumber.trim(),
+      issueDescription: value.issueDescription.trim(),
+      diagnostics: value.diagnostics.trim(),
+      workDone: value.workDone.trim(),
+      estimatedCost: Math.max(0, Number(value.estimatedCost) || 0),
+      status: value.status,
+      technician: value.technician.trim(),
+    };
+
+    if (this.data) {
+      this.store.updateService(this.data.id, payload);
+      this.dialogRef.close(null);
+    } else {
+      const created = this.store.addService(payload);
+      this.dialogRef.close(created);
+    }
+  }
+}

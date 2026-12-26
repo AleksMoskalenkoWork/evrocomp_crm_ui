@@ -1,3 +1,27 @@
+export const PRODUCT_CATEGORIES = [
+  'Ноутбуки',
+  'Комплектуючі',
+  'Монітори',
+  'Периферія',
+  'Мережеве обладнання',
+  'Кабелі та адаптери',
+  'Інше',
+] as const;
+
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+
+export const DEVICE_TYPES = [
+  'Ноутбук',
+  'Стаціонарний ПК',
+  'Монітор',
+  'Принтер / БФП',
+  'Смартфон / Планшет',
+  'Мережеве обладнання',
+  'Інше',
+] as const;
+
+export type DeviceType = (typeof DEVICE_TYPES)[number];
+
 export type PaymentMethod = 'Готівка' | 'Картка' | 'Безготівковий';
 
 export type SaleStatus = 'Нове' | 'Оплачено' | 'Виконано' | 'Архів';
@@ -11,84 +35,102 @@ export type ServiceStatus =
   | 'Архів';
 
 export interface Product {
-  id: string;
-  sku: string;
-  name: string;
-  category: string;
-  price: number;
-  stock: number;
-  warrantyMonths: number;
-  description: string;
+  readonly id: string;
+  readonly sku: string;
+  readonly name: string;
+  readonly category: ProductCategory;
+  readonly price: number;
+  readonly stock: number;
+  readonly warrantyMonths: number;
+  readonly description: string;
 }
 
 export interface SaleItem {
-  productId: string;
-  productName: string;
-  sku: string;
-  qty: number;
-  price: number;
-  warrantyMonths: number;
+  readonly productId: string;
+  readonly productName: string;
+  readonly sku: string;
+  readonly qty: number;
+  readonly price: number;
+  readonly warrantyMonths: number;
 }
 
 export interface SaleOrder {
-  id: string;
-  number: string;
-  createdAt: string;
-  customerName: string;
-  customerPhone: string;
-  paymentMethod: PaymentMethod;
-  status: SaleStatus;
-  items: SaleItem[];
-  discount: number;
-  total: number;
-  notes: string;
+  readonly id: string;
+  readonly number: string;
+  readonly createdAt: string;
+  readonly customerName: string;
+  readonly customerPhone: string;
+  readonly paymentMethod: PaymentMethod;
+  readonly status: SaleStatus;
+  readonly items: readonly SaleItem[];
+  readonly discount: number;
+  readonly total: number;
+  readonly notes: string;
 }
 
 export interface ServiceOrder {
-  id: string;
-  number: string;
-  createdAt: string;
-  customerName: string;
-  customerPhone: string;
-  deviceType: string;
-  deviceModel: string;
-  serialNumber: string;
-  issueDescription: string;
-  diagnostics: string;
-  workDone: string;
-  estimatedCost: number;
-  status: ServiceStatus;
-  technician: string;
+  readonly id: string;
+  readonly number: string;
+  readonly createdAt: string;
+  readonly customerName: string;
+  readonly customerPhone: string;
+  readonly deviceType: DeviceType;
+  readonly deviceModel: string;
+  readonly serialNumber: string;
+  readonly issueDescription: string;
+  readonly diagnostics: string;
+  readonly workDone: string;
+  readonly estimatedCost: number;
+  readonly status: ServiceStatus;
+  readonly technician: string;
 }
 
-export const PRODUCT_CATEGORIES = [
-  'Ноутбуки',
-  'Комплектуючі',
-  'Монітори',
-  'Периферія',
-  'Мережеве обладнання',
-  'Кабелі та адаптери',
-  'Інше',
+export const PAYMENT_METHODS: readonly PaymentMethod[] = [
+  'Готівка',
+  'Картка',
+  'Безготівковий',
 ] as const;
 
-export const DEVICE_TYPES = [
-  'Ноутбук',
-  'Стаціонарний ПК',
-  'Монітор',
-  'Принтер / БФП',
-  'Смартфон / Планшет',
-  'Мережеве обладнання',
-  'Інше',
+export const ACTIVE_SALE_STATUSES: readonly SaleStatus[] = [
+  'Нове',
+  'Оплачено',
+  'Виконано',
 ] as const;
 
-export const PAYMENT_METHODS: PaymentMethod[] = ['Готівка', 'Картка', 'Безготівковий'];
+export const ALL_SALE_STATUSES: readonly SaleStatus[] = [
+  ...ACTIVE_SALE_STATUSES,
+  'Архів',
+] as const;
 
-export const ACTIVE_SALE_STATUSES: SaleStatus[] = ['Нове', 'Оплачено', 'Виконано'];
-
-export const ACTIVE_SERVICE_STATUSES: ServiceStatus[] = [
+export const ACTIVE_SERVICE_STATUSES: readonly ServiceStatus[] = [
   'Прийнято',
   'Діагностика',
   'В роботі',
   'Готово',
   'Видано',
-];
+] as const;
+
+export const ALL_SERVICE_STATUSES: readonly ServiceStatus[] = [
+  ...ACTIVE_SERVICE_STATUSES,
+  'Архів',
+] as const;
+
+export function isProductCategory(value: unknown): value is ProductCategory {
+  return PRODUCT_CATEGORIES.some((item) => item === value);
+}
+
+export function isDeviceType(value: unknown): value is DeviceType {
+  return DEVICE_TYPES.some((item) => item === value);
+}
+
+export function isPaymentMethod(value: unknown): value is PaymentMethod {
+  return PAYMENT_METHODS.some((item) => item === value);
+}
+
+export function isSaleStatus(value: unknown): value is SaleStatus {
+  return ALL_SALE_STATUSES.some((item) => item === value);
+}
+
+export function isServiceStatus(value: unknown): value is ServiceStatus {
+  return ALL_SERVICE_STATUSES.some((item) => item === value);
+}
