@@ -276,6 +276,28 @@ const INITIAL_SERVICES: readonly ServiceOrder[] = [
   },
 ];
 
+export function nextOrderNumber(
+  prefix: 'П' | 'С',
+  existingNumbers: readonly string[],
+  year: number,
+): string {
+  const pattern = new RegExp(`^${prefix}-${year}-(\\d+)$`);
+  let maxSeq = 0;
+
+  for (const num of existingNumbers) {
+    const match = pattern.exec(num);
+    if (!match) {
+      continue;
+    }
+    const parsed = Number.parseInt(match[1], 10);
+    if (Number.isFinite(parsed) && parsed > maxSeq) {
+      maxSeq = parsed;
+    }
+  }
+
+  return `${prefix}-${year}-${String(maxSeq + 1).padStart(3, '0')}`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CrmStoreService {
   private readonly initialState = this.loadState();
@@ -321,12 +343,15 @@ export class CrmStoreService {
   }
 
   addSale(data: Omit<SaleOrder, 'id' | 'number' | 'createdAt'>): SaleOrder {
-    const nextNum = this._sales().length + 1;
     const year = new Date().getFullYear();
     const order: SaleOrder = {
       ...data,
       id: this.createId('s'),
-      number: `П-${year}-${String(nextNum).padStart(3, '0')}`,
+      number: nextOrderNumber(
+        'П',
+        this._sales().map((item) => item.number),
+        year,
+      ),
       createdAt: new Date().toISOString(),
     };
 
@@ -362,12 +387,15 @@ export class CrmStoreService {
   addService(
     data: Omit<ServiceOrder, 'id' | 'number' | 'createdAt'>,
   ): ServiceOrder {
-    const nextNum = this._services().length + 1;
     const year = new Date().getFullYear();
     const order: ServiceOrder = {
       ...data,
       id: this.createId('r'),
-      number: `С-${year}-${String(nextNum).padStart(3, '0')}`,
+      number: nextOrderNumber(
+        'С',
+        this._services().map((item) => item.number),
+        year,
+      ),
       createdAt: new Date().toISOString(),
     };
     this._services.update((items) => [order, ...items]);

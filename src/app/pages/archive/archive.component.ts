@@ -13,9 +13,10 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { SaleOrder, ServiceOrder } from '../../core/models';
 import {
-  PrintA5DialogComponent,
-  PrintA5DialogData,
-} from '../../shared/print-a5-dialog.component';
+  ConfirmDialogComponent,
+  ConfirmDialogData,
+} from '../../shared/confirm-dialog.component';
+import { PrintA5DialogData, openPrintA5Dialog } from '../../shared/print-a5-dialog.component';
 
 type ArchiveFilter = 'all' | 'sale' | 'service';
 
@@ -315,12 +316,7 @@ export class ArchiveComponent {
         ? { kind: 'sale', order: row.order }
         : { kind: 'service', order: row.order };
 
-    this.dialog.open<PrintA5DialogComponent, PrintA5DialogData>(PrintA5DialogComponent, {
-      data,
-      panelClass: 'print-a5-dialog-panel',
-      width: '720px',
-      maxWidth: '95vw',
-    });
+    openPrintA5Dialog(this.dialog, data);
   }
 
   protected restore(row: ArchiveRow): void {
@@ -332,10 +328,27 @@ export class ArchiveComponent {
   }
 
   protected remove(row: ArchiveRow): void {
-    if (row.kind === 'sale') {
-      this.store.deleteSale(row.id);
-    } else {
-      this.store.deleteService(row.id);
-    }
+    const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
+      ConfirmDialogComponent,
+      {
+        data: {
+          title: 'Видалити запис з архіву?',
+          message: `Запис ${row.number} (${row.customerName}) буде видалено без можливості відновлення.`,
+          confirmLabel: 'Видалити',
+        },
+        width: '440px',
+        maxWidth: '95vw',
+      },
+    );
+    ref.afterClosed().subscribe((confirmed) => {
+      if (!confirmed) {
+        return;
+      }
+      if (row.kind === 'sale') {
+        this.store.deleteSale(row.id);
+      } else {
+        this.store.deleteService(row.id);
+      }
+    });
   }
 }

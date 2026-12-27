@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 
 const AUTH_STORAGE_KEY = 'evrocomp_crm_user';
 
@@ -7,6 +7,7 @@ export class AuthService {
   private readonly _currentUser = signal<string | null>(this.readStoredUser());
 
   readonly currentUser = this._currentUser.asReadonly();
+  readonly isAuthenticated = computed<boolean>(() => this._currentUser() !== null);
 
   login(username?: string): void {
     const trimmed = username?.trim();

@@ -12,10 +12,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { ACTIVE_SALE_STATUSES, SaleOrder, SaleStatus } from '../../core/models';
-import {
-  PrintA5DialogComponent,
-  PrintA5DialogData,
-} from '../../shared/print-a5-dialog.component';
+import { openPrintA5Dialog } from '../../shared/print-a5-dialog.component';
 import { SaleDialogComponent } from './sale-dialog.component';
 
 @Component({
@@ -130,7 +127,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
               <td mat-cell *matCellDef="let order">
                 <mat-form-field class="compact-table-field" subscriptSizing="dynamic">
                   <mat-select
-                    [attr.aria-label]="'Статус замовлення ' + order.number"
+                    [aria-label]="'Статус замовлення ' + order.number"
                     [value]="order.status"
                     (valueChange)="changeStatus(order.id, $event)"
                   >
@@ -238,11 +235,6 @@ export class SalesComponent {
   }
 
   protected openPrint(order: SaleOrder): void {
-    this.dialog.open<PrintA5DialogComponent, PrintA5DialogData>(PrintA5DialogComponent, {
-      data: { kind: 'sale', order },
-      panelClass: 'print-a5-dialog-panel',
-      width: '720px',
-      maxWidth: '95vw',
-    });
+    openPrintA5Dialog(this.dialog, { kind: 'sale', order });
   }
 }

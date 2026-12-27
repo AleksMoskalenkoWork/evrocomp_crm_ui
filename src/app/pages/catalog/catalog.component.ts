@@ -12,6 +12,10 @@ import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { PRODUCT_CATEGORIES, Product } from '../../core/models';
+import {
+  ConfirmDialogComponent,
+  ConfirmDialogData,
+} from '../../shared/confirm-dialog.component';
 import { ProductDialogComponent } from './product-dialog.component';
 
 @Component({
@@ -167,7 +171,7 @@ import { ProductDialogComponent } from './product-dialog.component';
                   type="button"
                   matTooltip="Видалити"
                   [attr.aria-label]="'Видалити ' + product.name"
-                  (click)="removeProduct(product.id)"
+                  (click)="removeProduct(product)"
                 >
                   <mat-icon>delete</mat-icon>
                 </button>
@@ -260,7 +264,23 @@ export class CatalogComponent {
     });
   }
 
-  protected removeProduct(id: string): void {
-    this.store.deleteProduct(id);
+  protected removeProduct(product: Product): void {
+    const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
+      ConfirmDialogComponent,
+      {
+        data: {
+          title: 'Видалити товар?',
+          message: `Ви дійсно хочете видалити «${product.name}» з каталогу?`,
+          confirmLabel: 'Видалити',
+        },
+        width: '440px',
+        maxWidth: '95vw',
+      },
+    );
+    ref.afterClosed().subscribe((confirmed) => {
+      if (confirmed) {
+        this.store.deleteProduct(product.id);
+      }
+    });
   }
 }

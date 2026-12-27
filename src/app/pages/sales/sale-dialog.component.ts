@@ -24,6 +24,7 @@ import {
   SaleItem,
   SaleOrder,
 } from '../../core/models';
+import { nonBlankValidator } from '../../core/validators';
 
 @Component({
   selector: 'app-sale-dialog',
@@ -106,6 +107,9 @@ import {
           <mat-form-field>
             <mat-label>Знижка (грн)</mat-label>
             <input matInput type="number" min="0" step="1" formControlName="discount">
+            @if (saleForm.controls.discount.hasError('min')) {
+              <mat-error>Знижка не може бути відʼємною</mat-error>
+            }
           </mat-form-field>
         </div>
 
@@ -257,7 +261,7 @@ export class SaleDialogComponent {
   protected readonly cartItems = signal<readonly SaleItem[]>([]);
 
   protected readonly saleForm = this.fb.nonNullable.group({
-    customerName: ['', Validators.required],
+    customerName: ['', nonBlankValidator],
     customerPhone: [''],
     paymentMethod: this.fb.nonNullable.control<PaymentMethod>('Готівка', Validators.required),
     discount: this.fb.nonNullable.control<number>(0, [Validators.min(0)]),

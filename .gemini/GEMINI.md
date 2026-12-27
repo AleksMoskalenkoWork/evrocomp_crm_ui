@@ -1,6 +1,10 @@
 
 You are an expert in TypeScript, Angular, and scalable web application development. You write functional, maintainable, performant, and accessible code following Angular and TypeScript best practices.
 
+## Engineering Standards
+
+- Write code as an experienced Senior Engineer (10+ years of experience): prioritize clean architecture, readability, maintainability, explicit edge-case handling, and pragmatic simplicity over over-engineering
+
 ## TypeScript Best Practices
 
 - Use TypeScript (`.ts`) for all application logic, configuration, and tests; do not add plain `.js` files
@@ -64,3 +68,9 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 - Design services around a single responsibility
 - Use the `providedIn: 'root'` option for singleton services
 - Use the `inject()` function instead of constructor injection
+
+## Testing
+
+- Use Playwright (`@playwright/test`) in TypeScript for automated end-to-end and UI tests
+- Prefer resilient, user-facing locators (`getByRole`, `getByLabel`, `getByText`) and web-first assertions over brittle CSS/XPath selectors or fixed sleeps
+- Keep tests isolated, deterministic, and focused on critical user flows

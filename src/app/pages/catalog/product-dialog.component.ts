@@ -13,6 +13,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models';
+import { nonBlankValidator } from '../../core/validators';
 
 @Component({
   selector: 'app-product-dialog',
@@ -81,6 +82,9 @@ import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models'
               formControlName="price"
               required
             >
+            @if (productForm.controls.price.hasError('min')) {
+              <mat-error>Ціна не може бути відʼємною</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field>
@@ -93,6 +97,9 @@ import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models'
               formControlName="stock"
               required
             >
+            @if (productForm.controls.stock.hasError('min')) {
+              <mat-error>Кількість не може бути відʼємною</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field>
@@ -105,6 +112,9 @@ import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models'
               formControlName="warrantyMonths"
               required
             >
+            @if (productForm.controls.warrantyMonths.hasError('min')) {
+              <mat-error>Гарантія не може бути відʼємною</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field class="form-field-full">
@@ -136,8 +146,8 @@ export class ProductDialogComponent {
   protected readonly categories = PRODUCT_CATEGORIES;
 
   protected readonly productForm = this.fb.nonNullable.group({
-    sku: [this.data?.sku ?? '', Validators.required],
-    name: [this.data?.name ?? '', Validators.required],
+    sku: [this.data?.sku ?? '', nonBlankValidator],
+    name: [this.data?.name ?? '', nonBlankValidator],
     category: this.fb.nonNullable.control<ProductCategory>(
       this.data?.category ?? PRODUCT_CATEGORIES[0],
       Validators.required,

@@ -16,12 +16,14 @@ describe('AuthService', () => {
   it('defaults to null when nothing is stored', () => {
     const service = TestBed.inject(AuthService);
     expect(service.currentUser()).toBeNull();
+    expect(service.isAuthenticated()).toBe(false);
   });
 
   it('stores trimmed username on login', () => {
     const service = TestBed.inject(AuthService);
     service.login('  Олександр  ');
     expect(service.currentUser()).toBe('Олександр');
+    expect(service.isAuthenticated()).toBe(true);
     expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBe('Олександр');
   });
 
@@ -29,6 +31,7 @@ describe('AuthService', () => {
     const service = TestBed.inject(AuthService);
     service.login('   ');
     expect(service.currentUser()).toBe('Адміністратор');
+    expect(service.isAuthenticated()).toBe(true);
     expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBe('Адміністратор');
   });
 
@@ -37,6 +40,7 @@ describe('AuthService', () => {
     service.login('Менеджер');
     service.logout();
     expect(service.currentUser()).toBeNull();
+    expect(service.isAuthenticated()).toBe(false);
     expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull();
   });
 });

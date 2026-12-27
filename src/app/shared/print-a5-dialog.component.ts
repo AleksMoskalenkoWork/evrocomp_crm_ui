@@ -3,9 +3,11 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
+  MatDialog,
   MatDialogActions,
   MatDialogClose,
   MatDialogContent,
+  MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -32,7 +34,12 @@ export type PrintA5DialogData =
   template: `
     <h2 mat-dialog-title class="no-print">Друк документа (формат A5)</h2>
 
-    <mat-dialog-content class="a5-preview-wrap">
+    <mat-dialog-content
+      class="a5-preview-wrap"
+      tabindex="0"
+      role="region"
+      aria-label="Попередній перегляд документа A5"
+    >
       @switch (data.kind) {
         @case ('sale') {
           <article class="a5-sheet">
@@ -262,4 +269,16 @@ export class PrintA5DialogComponent {
   print(): void {
     window.print();
   }
+}
+
+export function openPrintA5Dialog(
+  dialog: MatDialog,
+  data: PrintA5DialogData,
+): MatDialogRef<PrintA5DialogComponent> {
+  return dialog.open<PrintA5DialogComponent, PrintA5DialogData>(PrintA5DialogComponent, {
+    data,
+    panelClass: 'print-a5-dialog-panel',
+    width: '720px',
+    maxWidth: '95vw',
+  });
 }

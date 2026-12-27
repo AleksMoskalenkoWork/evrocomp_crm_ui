@@ -20,6 +20,7 @@ import {
   ServiceOrder,
   ServiceStatus,
 } from '../../core/models';
+import { nonBlankValidator } from '../../core/validators';
 
 @Component({
   selector: 'app-service-dialog',
@@ -141,6 +142,9 @@ import {
           <mat-form-field>
             <mat-label>Вартість робіт (грн)</mat-label>
             <input matInput type="number" min="0" step="1" formControlName="estimatedCost">
+            @if (serviceForm.controls.estimatedCost.hasError('min')) {
+              <mat-error>Вартість не може бути відʼємною</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field>
@@ -173,15 +177,15 @@ export class ServiceDialogComponent {
   protected readonly deviceTypes = DEVICE_TYPES;
 
   protected readonly serviceForm = this.fb.nonNullable.group({
-    customerName: [this.data?.customerName ?? '', Validators.required],
-    customerPhone: [this.data?.customerPhone ?? '', Validators.required],
+    customerName: [this.data?.customerName ?? '', nonBlankValidator],
+    customerPhone: [this.data?.customerPhone ?? '', nonBlankValidator],
     deviceType: this.fb.nonNullable.control<DeviceType>(
       this.data?.deviceType ?? DEVICE_TYPES[0],
       Validators.required,
     ),
-    deviceModel: [this.data?.deviceModel ?? '', Validators.required],
+    deviceModel: [this.data?.deviceModel ?? '', nonBlankValidator],
     serialNumber: [this.data?.serialNumber ?? ''],
-    issueDescription: [this.data?.issueDescription ?? '', Validators.required],
+    issueDescription: [this.data?.issueDescription ?? '', nonBlankValidator],
     diagnostics: [this.data?.diagnostics ?? ''],
     workDone: [this.data?.workDone ?? ''],
     estimatedCost: [this.data?.estimatedCost ?? 0, [Validators.min(0)]],

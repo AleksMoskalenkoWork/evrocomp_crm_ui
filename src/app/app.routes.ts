@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { authGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   {
@@ -14,6 +15,7 @@ export const routes: Routes = [
   },
   {
     path: 'crm',
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/shell/shell.component').then((m) => m.ShellComponent),
     children: [

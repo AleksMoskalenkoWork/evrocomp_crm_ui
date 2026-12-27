@@ -15,10 +15,7 @@ import {
   ServiceOrder,
   ServiceStatus,
 } from '../../core/models';
-import {
-  PrintA5DialogComponent,
-  PrintA5DialogData,
-} from '../../shared/print-a5-dialog.component';
+import { openPrintA5Dialog } from '../../shared/print-a5-dialog.component';
 import { ServiceDialogComponent } from './service-dialog.component';
 
 @Component({
@@ -149,7 +146,7 @@ import { ServiceDialogComponent } from './service-dialog.component';
               <td mat-cell *matCellDef="let srv">
                 <mat-form-field class="compact-table-field" subscriptSizing="dynamic">
                   <mat-select
-                    [attr.aria-label]="'Статус заявки ' + srv.number"
+                    [aria-label]="'Статус заявки ' + srv.number"
                     [value]="srv.status"
                     (valueChange)="changeStatus(srv.id, $event)"
                   >
@@ -286,11 +283,6 @@ export class ServiceComponent {
   }
 
   protected openPrint(order: ServiceOrder): void {
-    this.dialog.open<PrintA5DialogComponent, PrintA5DialogData>(PrintA5DialogComponent, {
-      data: { kind: 'service', order },
-      panelClass: 'print-a5-dialog-panel',
-      width: '720px',
-      maxWidth: '95vw',
-    });
+    openPrintA5Dialog(this.dialog, { kind: 'service', order });
   }
 }

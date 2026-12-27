@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { CrmStoreService } from './crm-store.service';
+import { CrmStoreService, nextOrderNumber } from './crm-store.service';
 
 const STORAGE_KEY = 'evrocomp_crm_data_v1';
 
@@ -143,5 +143,41 @@ describe('CrmStoreService', () => {
 
     store.deleteService(created.id);
     expect(store.services().some((s) => s.id === created.id)).toBe(false);
+  });
+
+  it('generates monotonic collision-free order numbers after deletions', () => {
+    expect(nextOrderNumber('П', [], 2026)).toBe('П-2026-001');
+    expect(nextOrderNumber('П', ['П-2026-001', 'П-2026-005', 'П-2025-099'], 2026)).toBe(
+      'П-2026-006',
+    );
+    expect(nextOrderNumber('С', ['С-2026-002', 'INVALID'], 2026)).toBe('С-2026-003');
+
+    const store = TestBed.inject(CrmStoreService);
+    const firstSale = store.addSale({
+      customerName: 'Перший',
+      customerPhone: '',
+      paymentMethod: 'Готівка',
+      status: 'Нове',
+      items: [],
+      discount: 0,
+      total: 0,
+      notes: '',
+    });
+    store.deleteSale(store.sales()[1].id);
+    const secondSale = store.addSale({
+      customerName: 'Другий',
+      customerPhone: '',
+      paymentMethod: 'Картка',
+      status: 'Нове',
+      items: [],
+      discount: 0,
+      total: 0,
+      notes: '',
+    });
+
+    expect(secondSale.number).not.toBe(firstSale.number);
+    const firstSeq = Number.parseInt(firstSale.number.split('-')[2], 10);
+    const secondSeq = Number.parseInt(secondSale.number.split('-')[2], 10);
+    expect(secondSeq).toBe(firstSeq + 1);
   });
 });
