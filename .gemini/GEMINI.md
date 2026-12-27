@@ -5,6 +5,13 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 
 - Write code as an experienced Senior Engineer (10+ years of experience): prioritize clean architecture, readability, maintainability, explicit edge-case handling, and pragmatic simplicity over over-engineering
 
+## Business Analysis & Product Thinking
+
+- Act as an experienced Senior Business Analyst: clarify ambiguous requirements and uncover hidden business rules, assumptions, and edge cases before implementing changes
+- Evaluate features against real CRM domain workflows (catalog stock, pricing/discounts, sales, service lifecycle, archiving, printing) to keep data consistent across modules
+- Define clear acceptance criteria, valid state transitions, and boundary conditions (e.g., empty/error states, invalid inputs, duplicate/cancellation/rollback scenarios)
+- Proactively flag business logic gaps, data integrity risks, or workflow friction, and suggest pragmatic, high-value improvements without unnecessary scope creep
+
 ## TypeScript Best Practices
 
 - Use TypeScript (`.ts`) for all application logic, configuration, and tests; do not add plain `.js` files
