@@ -13,6 +13,7 @@ export interface ConfirmDialogData {
   readonly message: string;
   readonly confirmLabel?: string;
   readonly cancelLabel?: string;
+  readonly destructive?: boolean;
 }
 
 @Component({
@@ -28,7 +29,12 @@ export interface ConfirmDialogData {
       <button mat-stroked-button type="button" [mat-dialog-close]="false">
         {{ data.cancelLabel ?? 'Скасувати' }}
       </button>
-      <button mat-flat-button type="button" [mat-dialog-close]="true">
+      <button
+        mat-flat-button
+        type="button"
+        [class.btn-danger]="data.destructive === true"
+        [mat-dialog-close]="true"
+      >
         {{ data.confirmLabel ?? 'Підтвердити' }}
       </button>
     </mat-dialog-actions>

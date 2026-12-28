@@ -1,65 +1,130 @@
-import { expect, test } from '@playwright/test';
-import { loginToCrm } from './helpers/crm';
+import { expect, test } from './fixtures/crm.fixture';
 
 test.describe('Catalog management', () => {
-  test('filters products by search query and category', async ({ page }) => {
-    await loginToCrm(page);
+  test('filters products by search query and category with empty state reset', async ({
+    page,
+    loginPage,
+    catalogPage,
+  }) => {
+    await loginPage.signIn();
 
-    await page.getByLabel('Пошук товарів').fill('Samsung');
-    await expect(page.getByRole('row', { name: /SSD Samsung 980/ })).toBeVisible();
-    await expect(page.getByRole('row', { name: /Lenovo IdeaPad/ })).toBeHidden();
+    await catalogPage.searchInput.fill('Samsung');
+    await expect(catalogPage.row(/SSD Samsung 980/)).toBeVisible();
+    await expect(catalogPage.row(/Lenovo IdeaPad/)).toBeHidden();
+    await expect(page.getByText('Показано 1 з 6')).toBeVisible();
 
-    await page.getByLabel('Пошук товарів').fill('');
-    await page.getByRole('combobox', { name: 'Категорія' }).click();
-    await page.getByRole('option', { name: 'Монітори' }).click();
-    await expect(page.getByRole('row', { name: /Dell S2421HN/ })).toBeVisible();
-    await expect(page.getByRole('row', { name: /Logitech M185/ })).toBeHidden();
+    await catalogPage.clearSearchButton.click();
+    await expect(catalogPage.searchInput).toHaveValue('');
+    await expect(page.getByText('Показано 6 з 6')).toBeVisible();
+
+    await catalogPage.filterByCategory('Монітори');
+    await expect(catalogPage.row(/Dell S2421HN/)).toBeVisible();
+    await expect(catalogPage.row(/Logitech M185/)).toBeHidden();
+
+    await catalogPage.searchInput.fill('НеіснуючийТоварXYZ');
+    await expect(page.getByText('Товарів за вашим запитом не знайдено.')).toBeVisible();
+
+    await catalogPage.resetFiltersButton.click();
+    await expect(catalogPage.searchInput).toHaveValue('');
+    await expect(catalogPage.row(/Logitech M185/)).toBeVisible();
+    await expect(page.getByText('Показано 6 з 6')).toBeVisible();
   });
 
-  test('validates whitespace, creates, persists, edits, and confirms deletion of a product', async ({
+  test('validates whitespace, duplicate SKU, and negative numbers', async ({
     page,
+    loginPage,
+    catalogPage,
   }) => {
-    await loginToCrm(page);
+    await loginPage.signIn();
 
-    await page.getByRole('button', { name: 'Додати товар' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('heading', { name: 'Новий товар' })).toBeVisible();
+    const dialog = await catalogPage.openCreateDialog();
+    await catalogPage.fillProductDialog(dialog, {
+      name: '   ',
+      sku: '   ',
+      price: '-100',
+      stock: '-1',
+      warrantyMonths: '-6',
+    });
+    await dialog.getByLabel('Короткий опис / характеристики').click();
 
-    await dialog.getByLabel('Назва товару').fill('   ');
-    await dialog.getByLabel('Артикул (SKU)').fill('   ');
+    await expect(dialog.getByText('Вкажіть назву товару')).toBeVisible();
+    await expect(dialog.getByText('Вкажіть артикул')).toBeVisible();
+    await expect(dialog.getByText('Ціна не може бути відʼємною')).toBeVisible();
+    await expect(dialog.getByText('Кількість не може бути відʼємною')).toBeVisible();
+    await expect(dialog.getByText('Гарантія не може бути відʼємною')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Додати в каталог' })).toBeDisabled();
 
-    await dialog.getByLabel('Назва товару').fill('Клавіатура Keychron K2');
-    await dialog.getByLabel('Артикул (SKU)').fill('KEY-K2-PRO');
-    await dialog.getByRole('combobox', { name: 'Категорія' }).click();
-    await page.getByRole('option', { name: 'Периферія' }).click();
-    await dialog.getByLabel('Ціна (грн)').fill('4200');
-    await dialog.getByLabel('Кількість на складі').fill('7');
-    await dialog.getByLabel('Гарантія (міс.)').fill('12');
-    await dialog.getByLabel('Короткий опис / характеристики').fill('Механічна, бездротова');
+    // Case-insensitive duplicate SKU check against seeded product NB-LEN-15.
+    await catalogPage.fillProductDialog(dialog, {
+      name: 'Новий ноутбук',
+      sku: '  nb-len-15  ',
+      price: '1000',
+      stock: '1',
+      warrantyMonths: '12',
+    });
+    await dialog.getByLabel('Короткий опис / характеристики').click();
+    await expect(dialog.getByText('Товар із таким артикулом уже існує')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Додати в каталог' })).toBeDisabled();
+    await expect(page).toHaveURL(/\/crm\/catalog$/);
+  });
+
+  test('creates, persists, edits, cancels and confirms deletion with feedback', async ({
+    page,
+    loginPage,
+    catalogPage,
+  }) => {
+    await loginPage.signIn();
+
+    const dialog = await catalogPage.openCreateDialog();
+    await catalogPage.fillProductDialog(dialog, {
+      name: 'Клавіатура Keychron K2',
+      sku: 'KEY-K2-PRO',
+      category: 'Периферія',
+      price: '4200',
+      stock: '7',
+      warrantyMonths: '12',
+      description: 'Механічна, бездротова',
+    });
     await dialog.getByRole('button', { name: 'Додати в каталог' }).click();
 
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole('row', { name: /Клавіатура Keychron K2/ })).toBeVisible();
+    await expect(catalogPage.row(/Клавіатура Keychron K2/)).toBeVisible();
+    await expect(page.getByText('Товар «Клавіатура Keychron K2» додано до каталогу')).toBeVisible();
 
     await page.reload();
-    await expect(page.getByRole('row', { name: /Клавіатура Keychron K2/ })).toBeVisible();
+    await expect(catalogPage.row(/Клавіатура Keychron K2/)).toBeVisible();
 
     await page.getByRole('button', { name: 'Редагувати Клавіатура Keychron K2' }).click();
     const editDialog = page.getByRole('dialog');
     await editDialog.getByLabel('Назва товару').fill('Клавіатура Keychron K2 Max');
     await editDialog.getByRole('button', { name: 'Зберегти зміни' }).click();
-    await expect(page.getByRole('row', { name: /Клавіатура Keychron K2 Max/ })).toBeVisible();
+    await expect(catalogPage.row(/Клавіатура Keychron K2 Max/)).toBeVisible();
+    await expect(page.getByText('Товар «Клавіатура Keychron K2 Max» оновлено')).toBeVisible();
 
     await page.getByRole('button', { name: 'Видалити Клавіатура Keychron K2 Max' }).click();
     const confirmCancel = page.getByRole('dialog');
     await expect(confirmCancel.getByRole('heading', { name: 'Видалити товар?' })).toBeVisible();
+    await expect(confirmCancel.getByText(/На складі обліковується 7 шт\./)).toBeVisible();
     await confirmCancel.getByRole('button', { name: 'Скасувати' }).click();
-    await expect(page.getByRole('row', { name: /Клавіатура Keychron K2 Max/ })).toBeVisible();
+    await expect(catalogPage.row(/Клавіатура Keychron K2 Max/)).toBeVisible();
 
     await page.getByRole('button', { name: 'Видалити Клавіатура Keychron K2 Max' }).click();
     const confirmDelete = page.getByRole('dialog');
     await confirmDelete.getByRole('button', { name: 'Видалити' }).click();
-    await expect(page.getByRole('row', { name: /Клавіатура Keychron K2 Max/ })).toBeHidden();
+    await expect(catalogPage.row(/Клавіатура Keychron K2 Max/)).toBeHidden();
+    await expect(page.getByText('Товар «Клавіатура Keychron K2 Max» видалено')).toBeVisible();
+  });
+
+  test('shows actionable empty state when catalog has no products', async ({
+    page,
+    loginPage,
+    catalogPage,
+    seedCrmData,
+  }) => {
+    await seedCrmData({ products: [], sales: [], services: [] });
+    await loginPage.signIn();
+
+    await expect(page.getByText('У каталозі ще немає товарів.')).toBeVisible();
+    await expect(catalogPage.addButton).toBeVisible();
   });
 });

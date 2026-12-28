@@ -1,7 +1,14 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import {
@@ -21,6 +28,7 @@ import { CrmStoreService } from '../../core/crm-store.service';
 import {
   PAYMENT_METHODS,
   PaymentMethod,
+  Product,
   SaleItem,
   SaleOrder,
 } from '../../core/models';
@@ -58,11 +66,46 @@ import { nonBlankValidator } from '../../core/validators';
       width: 100%;
     }
 
+    .qty-controls {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.15rem;
+    }
+
+    .qty-value {
+      min-width: 1.75rem;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .sale-summary {
+      margin-top: 0.75rem;
+      margin-left: auto;
+      max-width: 280px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      font-size: 0.925rem;
+    }
+
+    .sale-summary-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      color: var(--mat-sys-on-surface-variant);
+    }
+
     .sale-total {
-      text-align: right;
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
       font-size: 1.125rem;
       font-weight: 700;
-      margin-top: 0.5rem;
+      color: var(--mat-sys-on-surface);
+      border-top: 1px solid var(--mat-sys-outline-variant);
+      padding-top: 0.4rem;
+      margin-top: 0.2rem;
     }
   `,
   template: `
@@ -109,6 +152,8 @@ import { nonBlankValidator } from '../../core/validators';
             <input matInput type="number" min="0" step="1" formControlName="discount">
             @if (saleForm.controls.discount.hasError('min')) {
               <mat-error>Знижка не може бути відʼємною</mat-error>
+            } @else if (saleForm.controls.discount.hasError('exceedsSubtotal')) {
+              <mat-error>Знижка не може перевищувати суму товарів</mat-error>
             }
           </mat-form-field>
         </div>
@@ -123,9 +168,16 @@ import { nonBlankValidator } from '../../core/validators';
               >
                 <mat-option value="">Оберіть товар...</mat-option>
                 @for (product of products(); track product.id) {
-                  <mat-option [value]="product.id">
+                  <mat-option
+                    [value]="product.id"
+                    [disabled]="getRemainingStock(product) <= 0"
+                  >
                     {{ product.name }} — {{ product.price | number: '1.0-0' }} грн
-                    (залишок: {{ product.stock }})
+                    @if (getRemainingStock(product) > 0) {
+                      (доступно: {{ getRemainingStock(product) }})
+                    } @else {
+                      (немає в наявності)
+                    }
                   </mat-option>
                 }
               </mat-select>
@@ -147,13 +199,19 @@ import { nonBlankValidator } from '../../core/validators';
             <button
               matButton="tonal"
               type="button"
-              [disabled]="!selectedProductId()"
+              [disabled]="!canAddSelectedItem()"
               (click)="addCartItem()"
             >
-              <mat-icon>add_shopping_cart</mat-icon>
+              <mat-icon aria-hidden="true">add_shopping_cart</mat-icon>
               Додати
             </button>
           </div>
+
+          @if (qtyExceedsStock()) {
+            <p class="inline-alert" role="alert">
+              Доступно на складі лише {{ selectedAvailableStock() }} шт.
+            </p>
+          }
 
           <div class="table-wrap">
             <table mat-table [dataSource]="cartItems()" class="full-width-table">
@@ -169,7 +227,29 @@ import { nonBlankValidator } from '../../core/validators';
 
               <ng-container matColumnDef="qty">
                 <th mat-header-cell *matHeaderCellDef class="text-right">К-сть</th>
-                <td mat-cell *matCellDef="let item" class="text-right">{{ item.qty }}</td>
+                <td mat-cell *matCellDef="let item" class="text-right">
+                  <div class="qty-controls">
+                    <button
+                      mat-icon-button
+                      type="button"
+                      [disabled]="item.qty <= 1"
+                      [attr.aria-label]="'Зменшити кількість ' + item.productName"
+                      (click)="decrementCartItem(item.productId)"
+                    >
+                      <mat-icon aria-hidden="true">remove</mat-icon>
+                    </button>
+                    <span class="qty-value">{{ item.qty }}</span>
+                    <button
+                      mat-icon-button
+                      type="button"
+                      [disabled]="item.qty >= getProductStock(item.productId)"
+                      [attr.aria-label]="'Збільшити кількість ' + item.productName"
+                      (click)="incrementCartItem(item.productId)"
+                    >
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                    </button>
+                  </div>
+                </td>
               </ng-container>
 
               <ng-container matColumnDef="price">
@@ -196,7 +276,7 @@ import { nonBlankValidator } from '../../core/validators';
                     [attr.aria-label]="'Прибрати ' + item.productName"
                     (click)="removeCartItem(item.productId)"
                   >
-                    <mat-icon>delete</mat-icon>
+                    <mat-icon aria-hidden="true">delete</mat-icon>
                   </button>
                 </td>
               </ng-container>
@@ -223,8 +303,21 @@ import { nonBlankValidator } from '../../core/validators';
           ></textarea>
         </mat-form-field>
 
-        <div class="sale-total">
-          До сплати: {{ cartTotal() | number: '1.0-0' }} грн
+        <div class="sale-summary">
+          @if (cartItems().length > 0 && effectiveDiscount() > 0) {
+            <div class="sale-summary-row">
+              <span>Сума товарів:</span>
+              <span>{{ cartSubtotal() | number: '1.0-0' }} грн</span>
+            </div>
+            <div class="sale-summary-row">
+              <span>Знижка:</span>
+              <span>-{{ effectiveDiscount() | number: '1.0-0' }} грн</span>
+            </div>
+          }
+          <div class="sale-total">
+            <span>До сплати:</span>
+            <span>{{ cartTotal() | number: '1.0-0' }} грн</span>
+          </div>
         </div>
       </mat-dialog-content>
 
@@ -260,11 +353,29 @@ export class SaleDialogComponent {
   protected readonly selectedQty = signal(1);
   protected readonly cartItems = signal<readonly SaleItem[]>([]);
 
+  private readonly discountMaxValidator: ValidatorFn = (
+    control: AbstractControl,
+  ): ValidationErrors | null => {
+    const items = this.cartItems();
+    if (items.length === 0) {
+      return null;
+    }
+    const discount = Number(control.value);
+    if (!Number.isFinite(discount)) {
+      return null;
+    }
+    const subtotal = items.reduce((sum, item) => sum + item.qty * item.price, 0);
+    return discount > subtotal ? { exceedsSubtotal: true } : null;
+  };
+
   protected readonly saleForm = this.fb.nonNullable.group({
     customerName: ['', nonBlankValidator],
     customerPhone: [''],
     paymentMethod: this.fb.nonNullable.control<PaymentMethod>('Готівка', Validators.required),
-    discount: this.fb.nonNullable.control<number>(0, [Validators.min(0)]),
+    discount: this.fb.nonNullable.control<number>(0, [
+      Validators.min(0),
+      this.discountMaxValidator,
+    ]),
     notes: [''],
   });
 
@@ -272,24 +383,66 @@ export class SaleDialogComponent {
     initialValue: 0,
   });
 
+  protected readonly selectedProduct = computed<Product | null>(
+    () => this.products().find((p) => p.id === this.selectedProductId()) ?? null,
+  );
+
+  protected readonly selectedAvailableStock = computed(() => {
+    const product = this.selectedProduct();
+    return product ? this.getRemainingStock(product) : 0;
+  });
+
+  protected readonly qtyExceedsStock = computed(() => {
+    const product = this.selectedProduct();
+    return product !== null && this.selectedQty() > this.getRemainingStock(product);
+  });
+
+  protected readonly canAddSelectedItem = computed(() => {
+    const product = this.selectedProduct();
+    if (!product) {
+      return false;
+    }
+    const available = this.getRemainingStock(product);
+    const qty = this.selectedQty();
+    return available > 0 && qty >= 1 && qty <= available;
+  });
+
   protected readonly cartSubtotal = computed(() =>
     this.cartItems().reduce((sum, item) => sum + item.qty * item.price, 0),
   );
 
+  protected readonly effectiveDiscount = computed(() => {
+    const raw = Math.max(0, Number(this.discountValue()) || 0);
+    return this.cartItems().length > 0 ? Math.min(raw, this.cartSubtotal()) : raw;
+  });
+
   protected readonly cartTotal = computed(() =>
-    Math.max(0, this.cartSubtotal() - Math.max(0, Number(this.discountValue()) || 0)),
+    Math.max(0, this.cartSubtotal() - this.effectiveDiscount()),
   );
+
+  protected getRemainingStock(product: Product): number {
+    const qtyInCart = this.cartItems()
+      .filter((item) => item.productId === product.id)
+      .reduce((sum, item) => sum + item.qty, 0);
+    return Math.max(0, product.stock - qtyInCart);
+  }
+
+  protected getProductStock(productId: string): number {
+    return this.products().find((p) => p.id === productId)?.stock ?? 0;
+  }
 
   protected onQtyChange(rawValue: string): void {
     const parsed = Math.floor(Number(rawValue));
-    this.selectedQty.set(parsed > 0 ? parsed : 1);
+    this.selectedQty.set(Number.isFinite(parsed) && parsed > 0 ? parsed : 0);
   }
 
   protected addCartItem(): void {
-    const product = this.products().find((p) => p.id === this.selectedProductId());
-    if (!product) return;
+    const product = this.selectedProduct();
+    if (!product || !this.canAddSelectedItem()) {
+      return;
+    }
 
-    const qty = Math.max(1, this.selectedQty());
+    const qty = this.selectedQty();
     this.cartItems.update((items) => {
       const existing = items.find((i) => i.productId === product.id);
       if (existing) {
@@ -311,10 +464,43 @@ export class SaleDialogComponent {
     });
     this.selectedProductId.set('');
     this.selectedQty.set(1);
+    this.syncDiscountValidity();
+  }
+
+  protected incrementCartItem(productId: string): void {
+    const maxStock = this.getProductStock(productId);
+    this.cartItems.update((items) =>
+      items.map((item) =>
+        item.productId === productId && item.qty < maxStock
+          ? { ...item, qty: item.qty + 1 }
+          : item,
+      ),
+    );
+    this.syncDiscountValidity();
+  }
+
+  protected decrementCartItem(productId: string): void {
+    this.cartItems.update((items) =>
+      items.map((item) =>
+        item.productId === productId && item.qty > 1
+          ? { ...item, qty: item.qty - 1 }
+          : item,
+      ),
+    );
+    this.syncDiscountValidity();
   }
 
   protected removeCartItem(productId: string): void {
     this.cartItems.update((items) => items.filter((item) => item.productId !== productId));
+    this.syncDiscountValidity();
+  }
+
+  private syncDiscountValidity(): void {
+    const discountControl = this.saleForm.controls.discount;
+    discountControl.updateValueAndValidity({ emitEvent: false });
+    if (discountControl.invalid) {
+      discountControl.markAsTouched();
+    }
   }
 
   protected createSale(): void {

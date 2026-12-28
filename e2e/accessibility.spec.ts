@@ -1,55 +1,81 @@
-import { expect, test } from '@playwright/test';
-import { expectNoA11yViolations, loginToCrm } from './helpers/crm';
+import { expect, test } from './fixtures/crm.fixture';
 
 test.describe('WCAG AA accessibility checks', () => {
-  test('login page passes AXE WCAG AA checks', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Вхід' })).toBeVisible();
-    await expectNoA11yViolations(page);
+  test('login page passes AXE WCAG AA checks', async ({ loginPage, checkA11y }) => {
+    await loginPage.goto();
+    await checkA11y();
   });
 
-  test('catalog page and product dialog pass AXE WCAG AA checks', async ({ page }) => {
-    await loginToCrm(page);
-    await expectNoA11yViolations(page);
+  test('catalog page, product dialog, and delete confirm dialog pass AXE WCAG AA checks', async ({
+    page,
+    loginPage,
+    catalogPage,
+    checkA11y,
+  }) => {
+    await loginPage.signIn();
+    await checkA11y();
 
-    await page.getByRole('button', { name: 'Додати товар' }).click();
+    const dialog = await catalogPage.openCreateDialog();
+    await expect(dialog).toBeVisible();
+    await checkA11y();
+    await dialog.getByRole('button', { name: 'Скасувати' }).click();
+
+    await page.getByRole('button', { name: 'Видалити SSD Samsung 980 NVMe 1TB' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expectNoA11yViolations(page);
+    await checkA11y();
   });
 
   test('sales page, sale dialog, and A5 print dialog pass AXE WCAG AA checks', async ({
     page,
+    loginPage,
+    shellPage,
+    salesPage,
+    checkA11y,
   }) => {
-    await loginToCrm(page);
-    await page.getByRole('link', { name: /Продажі/ }).click();
-    await expect(page.getByRole('heading', { name: 'Продажі' })).toBeVisible();
-    await expectNoA11yViolations(page);
+    await loginPage.signIn();
+    await shellPage.openSales();
+    await checkA11y();
 
-    await page.getByRole('button', { name: 'Новий продаж' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await expectNoA11yViolations(page);
+    const saleDialog = await salesPage.openCreateDialog();
+    await expect(saleDialog).toBeVisible();
+    await checkA11y();
 
-    await page.getByRole('dialog').getByRole('button', { name: 'Скасувати' }).click();
+    await saleDialog.getByRole('button', { name: 'Скасувати' }).click();
     await page.getByRole('button', { name: 'Друк чеку П-2026-001' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expectNoA11yViolations(page);
+    await checkA11y();
   });
 
-  test('service page and service dialog pass AXE WCAG AA checks', async ({ page }) => {
-    await loginToCrm(page);
-    await page.getByRole('link', { name: /Сервіс/ }).click();
-    await expect(page.getByRole('heading', { name: 'Сервіс' })).toBeVisible();
-    await expectNoA11yViolations(page);
+  test('service page, service dialog, and A5 print dialog pass AXE WCAG AA checks', async ({
+    page,
+    loginPage,
+    shellPage,
+    servicePage,
+    checkA11y,
+  }) => {
+    await loginPage.signIn();
+    await shellPage.openService();
+    await checkA11y();
 
-    await page.getByRole('button', { name: 'Прийняти в ремонт' }).click();
+    const dialog = await servicePage.openCreateDialog();
+    await expect(dialog).toBeVisible();
+    await checkA11y();
+
+    await dialog.getByRole('button', { name: 'Скасувати' }).click();
+    await page.getByRole('button', { name: 'Друк квитанції С-2026-001' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expectNoA11yViolations(page);
+    await checkA11y();
   });
 
-  test('archive page passes AXE WCAG AA checks', async ({ page }) => {
-    await loginToCrm(page);
-    await page.getByRole('link', { name: /Архів замовлень/ }).click();
-    await expect(page.getByRole('heading', { name: 'Архів замовлень' })).toBeVisible();
-    await expectNoA11yViolations(page);
+  test('archive page passes AXE WCAG AA checks', async ({ loginPage, shellPage, checkA11y }) => {
+    await loginPage.signIn();
+    await shellPage.openArchive();
+    await checkA11y();
+  });
+
+  test('mobile viewport passes AXE WCAG AA checks', async ({ page, loginPage, checkA11y }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginPage.signIn();
+    await checkA11y();
   });
 });

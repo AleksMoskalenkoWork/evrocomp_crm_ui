@@ -25,6 +25,7 @@ export type DeviceType = (typeof DEVICE_TYPES)[number];
 export type PaymentMethod = 'Готівка' | 'Картка' | 'Безготівковий';
 
 export type SaleStatus = 'Нове' | 'Оплачено' | 'Виконано' | 'Архів';
+export type ActiveSaleStatus = Exclude<SaleStatus, 'Архів'>;
 
 export type ServiceStatus =
   | 'Прийнято'
@@ -33,6 +34,7 @@ export type ServiceStatus =
   | 'Готово'
   | 'Видано'
   | 'Архів';
+export type ActiveServiceStatus = Exclude<ServiceStatus, 'Архів'>;
 
 export interface Product {
   readonly id: string;
@@ -62,6 +64,7 @@ export interface SaleOrder {
   readonly customerPhone: string;
   readonly paymentMethod: PaymentMethod;
   readonly status: SaleStatus;
+  readonly previousStatus?: ActiveSaleStatus;
   readonly items: readonly SaleItem[];
   readonly discount: number;
   readonly total: number;
@@ -82,6 +85,7 @@ export interface ServiceOrder {
   readonly workDone: string;
   readonly estimatedCost: number;
   readonly status: ServiceStatus;
+  readonly previousStatus?: ActiveServiceStatus;
   readonly technician: string;
 }
 
@@ -91,7 +95,7 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
   'Безготівковий',
 ] as const;
 
-export const ACTIVE_SALE_STATUSES: readonly SaleStatus[] = [
+export const ACTIVE_SALE_STATUSES: readonly ActiveSaleStatus[] = [
   'Нове',
   'Оплачено',
   'Виконано',
@@ -102,7 +106,7 @@ export const ALL_SALE_STATUSES: readonly SaleStatus[] = [
   'Архів',
 ] as const;
 
-export const ACTIVE_SERVICE_STATUSES: readonly ServiceStatus[] = [
+export const ACTIVE_SERVICE_STATUSES: readonly ActiveServiceStatus[] = [
   'Прийнято',
   'Діагностика',
   'В роботі',
@@ -127,8 +131,16 @@ export function isPaymentMethod(value: unknown): value is PaymentMethod {
   return PAYMENT_METHODS.some((item) => item === value);
 }
 
+export function isActiveSaleStatus(value: unknown): value is ActiveSaleStatus {
+  return ACTIVE_SALE_STATUSES.some((item) => item === value);
+}
+
 export function isSaleStatus(value: unknown): value is SaleStatus {
   return ALL_SALE_STATUSES.some((item) => item === value);
+}
+
+export function isActiveServiceStatus(value: unknown): value is ActiveServiceStatus {
+  return ACTIVE_SERVICE_STATUSES.some((item) => item === value);
 }
 
 export function isServiceStatus(value: unknown): value is ServiceStatus {

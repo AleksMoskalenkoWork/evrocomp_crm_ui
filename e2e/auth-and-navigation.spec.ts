@@ -1,55 +1,82 @@
-import { expect, test } from '@playwright/test';
-import { loginToCrm } from './helpers/crm';
+import { expect, test } from './fixtures/crm.fixture';
 
 test.describe('Authentication and navigation', () => {
   test('redirects unauthenticated access to protected CRM routes back to login', async ({
     page,
+    loginPage,
   }) => {
     await page.goto('/crm/catalog');
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('button', { name: 'Вхід' })).toBeVisible();
+    await expect(loginPage.submitButton).toBeVisible();
   });
 
-  test('persists authenticated session across reload and displays username', async ({ page }) => {
-    await loginToCrm(page, 'Олександр');
+  test('toggles password visibility and supports default username sign-in', async ({
+    page,
+    loginPage,
+  }) => {
+    await loginPage.goto();
+    await loginPage.passwordInput.fill('secret123');
+    await expect(loginPage.passwordInput).toHaveAttribute('type', 'password');
+
+    await loginPage.togglePasswordButton.click();
+    await expect(loginPage.passwordInput).toHaveAttribute('type', 'text');
+
+    await loginPage.togglePasswordButton.click();
+    await expect(loginPage.passwordInput).toHaveAttribute('type', 'password');
+
+    await loginPage.submitButton.click();
+    await expect(page).toHaveURL(/\/crm\/catalog$/);
+    await expect(page.getByText('Адміністратор')).toBeVisible();
+  });
+
+  test('persists authenticated session across reload and displays username', async ({
+    page,
+    loginPage,
+    catalogPage,
+  }) => {
+    await loginPage.signIn('Олександр');
     await expect(page.getByText('Олександр')).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(/\/crm\/catalog$/);
-    await expect(page.getByRole('heading', { name: 'Каталог товарів' })).toBeVisible();
+    await expect(catalogPage.heading).toBeVisible();
     await expect(page.getByText('Олександр')).toBeVisible();
   });
 
-  test('navigates across all CRM modules and blocks access after logout', async ({ page }) => {
-    await loginToCrm(page);
+  test('navigates across all CRM modules, displays counts, and blocks access after logout', async ({
+    page,
+    loginPage,
+    shellPage,
+  }) => {
+    await loginPage.signIn();
 
-    await page.getByRole('link', { name: /Продажі/ }).click();
-    await expect(page).toHaveURL(/\/crm\/sales$/);
-    await expect(page.getByRole('heading', { name: 'Продажі' })).toBeVisible();
+    await expect(shellPage.catalogLink).toContainText('6');
+    await expect(shellPage.salesLink).toContainText('1');
+    await expect(shellPage.serviceLink).toContainText('1');
+    await expect(shellPage.archiveLink).toContainText('2');
 
-    await page.getByRole('link', { name: /Сервіс/ }).click();
-    await expect(page).toHaveURL(/\/crm\/service$/);
-    await expect(page.getByRole('heading', { name: 'Сервіс' })).toBeVisible();
+    await shellPage.openSales();
+    await shellPage.openService();
+    await shellPage.openArchive();
 
-    await page.getByRole('link', { name: /Архів замовлень/ }).click();
-    await expect(page).toHaveURL(/\/crm\/archive$/);
-    await expect(page.getByRole('heading', { name: 'Архів замовлень' })).toBeVisible();
-
-    await page.getByRole('button', { name: 'Вийти' }).click();
-    await expect(page).toHaveURL(/\/$/);
-
+    await shellPage.logout();
     await page.goto('/crm/catalog');
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('button', { name: 'Вхід' })).toBeVisible();
+    await expect(loginPage.submitButton).toBeVisible();
   });
 
-  test('opens responsive navigation drawer on mobile viewport', async ({ page }) => {
+  test('opens responsive navigation drawer on mobile viewport', async ({
+    page,
+    loginPage,
+    shellPage,
+    salesPage,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await loginToCrm(page);
+    await loginPage.signIn();
 
-    await page.getByRole('button', { name: 'Відкрити меню навігації' }).click();
-    await page.getByRole('link', { name: /Продажі/ }).click();
+    await shellPage.mobileMenuButton.click();
+    await shellPage.salesLink.click();
     await expect(page).toHaveURL(/\/crm\/sales$/);
-    await expect(page.getByRole('heading', { name: 'Продажі' })).toBeVisible();
+    await expect(salesPage.heading).toBeVisible();
   });
 });

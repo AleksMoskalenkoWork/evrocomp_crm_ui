@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -52,15 +52,27 @@ import { AuthService } from '../../core/auth.service';
               <mat-icon matPrefix aria-hidden="true">lock</mat-icon>
               <input
                 matInput
-                type="password"
+                [type]="hidePassword() ? 'password' : 'text'"
                 formControlName="password"
                 autocomplete="current-password"
                 placeholder="Необовʼязково (тимчасово)"
               >
+              <button
+                mat-icon-button
+                matSuffix
+                type="button"
+                [attr.aria-label]="hidePassword() ? 'Показати пароль' : 'Приховати пароль'"
+                [attr.aria-pressed]="!hidePassword()"
+                (click)="togglePasswordVisibility()"
+              >
+                <mat-icon aria-hidden="true">
+                  {{ hidePassword() ? 'visibility' : 'visibility_off' }}
+                </mat-icon>
+              </button>
             </mat-form-field>
 
             <button mat-flat-button type="submit" class="login-btn">
-              <mat-icon>login</mat-icon>
+              <mat-icon aria-hidden="true">login</mat-icon>
               Вхід
             </button>
 
@@ -79,10 +91,16 @@ export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
+  protected readonly hidePassword = signal(true);
+
   protected readonly form = this.fb.nonNullable.group({
     login: [''],
     password: [''],
   });
+
+  protected togglePasswordVisibility(): void {
+    this.hidePassword.update((hidden) => !hidden);
+  }
 
   protected onSubmit(): void {
     // Temporarily allow sign-in even when login and password are empty.

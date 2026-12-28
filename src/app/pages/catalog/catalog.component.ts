@@ -12,6 +12,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { PRODUCT_CATEGORIES, Product } from '../../core/models';
+import { NotificationService } from '../../core/notification.service';
 import {
   ConfirmDialogComponent,
   ConfirmDialogData,
@@ -41,7 +42,7 @@ import { ProductDialogComponent } from './product-dialog.component';
           <p class="page-subtitle">Управління номенклатурою, цінами, залишками та гарантією</p>
         </div>
         <button mat-flat-button type="button" (click)="openCreateModal()">
-          <mat-icon>add</mat-icon>
+          <mat-icon aria-hidden="true">add</mat-icon>
           Додати товар
         </button>
       </div>
@@ -82,6 +83,17 @@ import { ProductDialogComponent } from './product-dialog.component';
               [value]="searchQuery()"
               (input)="searchQuery.set(searchInput.value)"
             >
+            @if (searchQuery()) {
+              <button
+                mat-icon-button
+                matSuffix
+                type="button"
+                aria-label="Очистити пошук"
+                (click)="searchQuery.set('')"
+              >
+                <mat-icon aria-hidden="true">close</mat-icon>
+              </button>
+            }
           </mat-form-field>
 
           <mat-form-field class="toolbar-filter" subscriptSizing="dynamic">
@@ -96,6 +108,13 @@ import { ProductDialogComponent } from './product-dialog.component';
               }
             </mat-select>
           </mat-form-field>
+
+          <div class="toolbar-meta">
+            <span>Показано {{ filteredProducts().length }} з {{ totalItems() }}</span>
+            @if (hasActiveFilters()) {
+              <button mat-button type="button" (click)="resetFilters()">Скинути фільтри</button>
+            }
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -164,7 +183,7 @@ import { ProductDialogComponent } from './product-dialog.component';
                   [attr.aria-label]="'Редагувати ' + product.name"
                   (click)="openEditModal(product)"
                 >
-                  <mat-icon>edit</mat-icon>
+                  <mat-icon aria-hidden="true">edit</mat-icon>
                 </button>
                 <button
                   mat-icon-button
@@ -173,7 +192,7 @@ import { ProductDialogComponent } from './product-dialog.component';
                   [attr.aria-label]="'Видалити ' + product.name"
                   (click)="removeProduct(product)"
                 >
-                  <mat-icon>delete</mat-icon>
+                  <mat-icon aria-hidden="true">delete</mat-icon>
                 </button>
               </td>
             </ng-container>
@@ -183,7 +202,21 @@ import { ProductDialogComponent } from './product-dialog.component';
 
             <tr *matNoDataRow>
               <td class="empty-state" [attr.colspan]="displayedColumns.length">
-                Товарів за вашим запитом не знайдено.
+                <div class="empty-state-content">
+                  <mat-icon class="empty-state-icon" aria-hidden="true">inventory_2</mat-icon>
+                  @if (hasActiveFilters()) {
+                    <span>Товарів за вашим запитом не знайдено.</span>
+                    <button mat-stroked-button type="button" (click)="resetFilters()">
+                      Скинути фільтри
+                    </button>
+                  } @else {
+                    <span>У каталозі ще немає товарів.</span>
+                    <button mat-flat-button type="button" (click)="openCreateModal()">
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                      Додати товар
+                    </button>
+                  }
+                </div>
               </td>
             </tr>
           </table>
@@ -195,6 +228,7 @@ import { ProductDialogComponent } from './product-dialog.component';
 export class CatalogComponent {
   private readonly store = inject(CrmStoreService);
   private readonly dialog = inject(MatDialog);
+  private readonly notifications = inject(NotificationService);
 
   protected readonly categories = PRODUCT_CATEGORIES;
   protected readonly displayedColumns: readonly string[] = [
@@ -209,6 +243,9 @@ export class CatalogComponent {
 
   protected readonly searchQuery = signal('');
   protected readonly selectedCategory = signal('');
+  protected readonly hasActiveFilters = computed(
+    () => this.searchQuery().trim().length > 0 || this.selectedCategory().length > 0,
+  );
 
   protected readonly totalItems = computed(() => this.store.products().length);
   protected readonly totalStock = computed(() =>
@@ -232,6 +269,11 @@ export class CatalogComponent {
     });
   });
 
+  protected resetFilters(): void {
+    this.searchQuery.set('');
+    this.selectedCategory.set('');
+  }
+
   protected openCreateModal(): void {
     const ref = this.dialog.open<ProductDialogComponent, Product | null, Omit<Product, 'id'>>(
       ProductDialogComponent,
@@ -243,7 +285,8 @@ export class CatalogComponent {
     );
     ref.afterClosed().subscribe((result) => {
       if (result) {
-        this.store.addProduct(result);
+        const created = this.store.addProduct(result);
+        this.notifications.notify(`Товар «${created.name}» додано до каталогу`);
       }
     });
   }
@@ -260,18 +303,22 @@ export class CatalogComponent {
     ref.afterClosed().subscribe((result) => {
       if (result) {
         this.store.updateProduct(product.id, result);
+        this.notifications.notify(`Товар «${result.name}» оновлено`);
       }
     });
   }
 
   protected removeProduct(product: Product): void {
+    const stockNote =
+      product.stock > 0 ? ` На складі обліковується ${product.stock} шт.` : '';
     const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
       ConfirmDialogComponent,
       {
         data: {
           title: 'Видалити товар?',
-          message: `Ви дійсно хочете видалити «${product.name}» з каталогу?`,
+          message: `Ви дійсно хочете видалити «${product.name}» з каталогу?${stockNote}`,
           confirmLabel: 'Видалити',
+          destructive: true,
         },
         width: '440px',
         maxWidth: '95vw',
@@ -280,6 +327,7 @@ export class CatalogComponent {
     ref.afterClosed().subscribe((confirmed) => {
       if (confirmed) {
         this.store.deleteProduct(product.id);
+        this.notifications.notify(`Товар «${product.name}» видалено`);
       }
     });
   }

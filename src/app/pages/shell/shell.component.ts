@@ -27,6 +27,7 @@ import { CrmStoreService } from '../../core/crm-store.service';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <a class="skip-link no-print" href="#main-content">Перейти до основного вмісту</a>
     <mat-sidenav-container class="crm-layout">
       <mat-sidenav
         #sidenav
@@ -105,7 +106,7 @@ import { CrmStoreService } from '../../core/crm-store.service';
               <span class="user-name">{{ currentUser() }}</span>
             </div>
             <button mat-stroked-button type="button" class="logout-btn" (click)="logout()">
-              <mat-icon>logout</mat-icon>
+              <mat-icon aria-hidden="true">logout</mat-icon>
               Вийти
             </button>
           </div>
@@ -121,13 +122,13 @@ import { CrmStoreService } from '../../core/crm-store.service';
               aria-label="Відкрити меню навігації"
               (click)="sidenav.toggle()"
             >
-              <mat-icon>menu</mat-icon>
+              <mat-icon aria-hidden="true">menu</mat-icon>
             </button>
             <span class="mobile-title">Єврокомп CRM</span>
           </mat-toolbar>
         }
 
-        <main class="crm-main">
+        <main id="main-content" class="crm-main" tabindex="-1">
           <router-outlet />
         </main>
       </mat-sidenav-content>

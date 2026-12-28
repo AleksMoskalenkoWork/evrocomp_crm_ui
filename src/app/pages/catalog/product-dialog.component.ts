@@ -1,5 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -12,6 +19,7 @@ import {
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { CrmStoreService } from '../../core/crm-store.service';
 import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models';
 import { nonBlankValidator } from '../../core/validators';
 
@@ -60,6 +68,8 @@ import { nonBlankValidator } from '../../core/validators';
             >
             @if (productForm.controls.sku.hasError('required')) {
               <mat-error>Вкажіть артикул</mat-error>
+            } @else if (productForm.controls.sku.hasError('duplicateSku')) {
+              <mat-error>Товар із таким артикулом уже існує</mat-error>
             }
           </mat-form-field>
 
@@ -82,7 +92,9 @@ import { nonBlankValidator } from '../../core/validators';
               formControlName="price"
               required
             >
-            @if (productForm.controls.price.hasError('min')) {
+            @if (productForm.controls.price.hasError('required')) {
+              <mat-error>Вкажіть ціну</mat-error>
+            } @else if (productForm.controls.price.hasError('min')) {
               <mat-error>Ціна не може бути відʼємною</mat-error>
             }
           </mat-form-field>
@@ -97,7 +109,9 @@ import { nonBlankValidator } from '../../core/validators';
               formControlName="stock"
               required
             >
-            @if (productForm.controls.stock.hasError('min')) {
+            @if (productForm.controls.stock.hasError('required')) {
+              <mat-error>Вкажіть кількість на складі</mat-error>
+            } @else if (productForm.controls.stock.hasError('min')) {
               <mat-error>Кількість не може бути відʼємною</mat-error>
             }
           </mat-form-field>
@@ -112,7 +126,9 @@ import { nonBlankValidator } from '../../core/validators';
               formControlName="warrantyMonths"
               required
             >
-            @if (productForm.controls.warrantyMonths.hasError('min')) {
+            @if (productForm.controls.warrantyMonths.hasError('required')) {
+              <mat-error>Вкажіть термін гарантії</mat-error>
+            } @else if (productForm.controls.warrantyMonths.hasError('min')) {
               <mat-error>Гарантія не може бути відʼємною</mat-error>
             }
           </mat-form-field>
@@ -139,14 +155,25 @@ import { nonBlankValidator } from '../../core/validators';
   `,
 })
 export class ProductDialogComponent {
+  private readonly store = inject(CrmStoreService);
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<ProductDialogComponent, Omit<Product, 'id'>>);
   protected readonly data = inject<Product | null>(MAT_DIALOG_DATA);
 
   protected readonly categories = PRODUCT_CATEGORIES;
 
+  private readonly duplicateSkuValidator: ValidatorFn = (
+    control: AbstractControl,
+  ): ValidationErrors | null => {
+    const value: unknown = control.value;
+    if (typeof value !== 'string' || !value.trim()) {
+      return null;
+    }
+    return this.store.isSkuDuplicate(value, this.data?.id) ? { duplicateSku: true } : null;
+  };
+
   protected readonly productForm = this.fb.nonNullable.group({
-    sku: [this.data?.sku ?? '', nonBlankValidator],
+    sku: [this.data?.sku ?? '', [nonBlankValidator, this.duplicateSkuValidator]],
     name: [this.data?.name ?? '', nonBlankValidator],
     category: this.fb.nonNullable.control<ProductCategory>(
       this.data?.category ?? PRODUCT_CATEGORIES[0],

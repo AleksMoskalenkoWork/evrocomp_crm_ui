@@ -116,7 +116,7 @@ export type PrintA5DialogData =
                 <div class="a5-total-row">
                   <span>Сума без знижки:</span>
                   <span>
-                    {{ data.order.total + data.order.discount | currency: 'UAH' : '' : '1.0-0' }}
+                    {{ saleSubtotal(data.order) | currency: 'UAH' : '' : '1.0-0' }}
                     грн
                   </span>
                 </div>
@@ -257,7 +257,7 @@ export type PrintA5DialogData =
     <mat-dialog-actions align="end" class="no-print">
       <button mat-stroked-button type="button" mat-dialog-close>Закрити</button>
       <button mat-flat-button type="button" (click)="print()">
-        <mat-icon>print</mat-icon>
+        <mat-icon aria-hidden="true">print</mat-icon>
         Друкувати A5
       </button>
     </mat-dialog-actions>
@@ -265,6 +265,10 @@ export type PrintA5DialogData =
 })
 export class PrintA5DialogComponent {
   protected readonly data = inject<PrintA5DialogData>(MAT_DIALOG_DATA);
+
+  protected saleSubtotal(order: SaleOrder): number {
+    return order.items.reduce((sum, item) => sum + item.qty * item.price, 0);
+  }
 
   print(): void {
     window.print();

@@ -15,12 +15,17 @@ import { MatSelectModule } from '@angular/material/select';
 import { CrmStoreService } from '../../core/crm-store.service';
 import {
   ACTIVE_SERVICE_STATUSES,
+  ActiveServiceStatus,
   DEVICE_TYPES,
   DeviceType,
   ServiceOrder,
-  ServiceStatus,
 } from '../../core/models';
 import { nonBlankValidator } from '../../core/validators';
+
+export interface ServiceDialogResult {
+  readonly action: 'created' | 'updated';
+  readonly order: ServiceOrder;
+}
 
 @Component({
   selector: 'app-service-dialog',
@@ -170,7 +175,9 @@ import { nonBlankValidator } from '../../core/validators';
 export class ServiceDialogComponent {
   private readonly store = inject(CrmStoreService);
   private readonly fb = inject(FormBuilder);
-  private readonly dialogRef = inject(MatDialogRef<ServiceDialogComponent, ServiceOrder | null>);
+  private readonly dialogRef = inject(
+    MatDialogRef<ServiceDialogComponent, ServiceDialogResult | null>,
+  );
   protected readonly data = inject<ServiceOrder | null>(MAT_DIALOG_DATA);
 
   protected readonly statuses = ACTIVE_SERVICE_STATUSES;
@@ -189,7 +196,7 @@ export class ServiceDialogComponent {
     diagnostics: [this.data?.diagnostics ?? ''],
     workDone: [this.data?.workDone ?? ''],
     estimatedCost: [this.data?.estimatedCost ?? 0, [Validators.min(0)]],
-    status: this.fb.nonNullable.control<ServiceStatus>(
+    status: this.fb.nonNullable.control<ActiveServiceStatus>(
       this.data && this.data.status !== 'Архів' ? this.data.status : 'Прийнято',
       Validators.required,
     ),
@@ -219,10 +226,11 @@ export class ServiceDialogComponent {
 
     if (this.data) {
       this.store.updateService(this.data.id, payload);
-      this.dialogRef.close(null);
+      const updated = this.store.services().find((s) => s.id === this.data?.id);
+      this.dialogRef.close(updated ? { action: 'updated', order: updated } : null);
     } else {
       const created = this.store.addService(payload);
-      this.dialogRef.close(created);
+      this.dialogRef.close({ action: 'created', order: created });
     }
   }
 }

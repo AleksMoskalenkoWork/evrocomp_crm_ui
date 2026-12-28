@@ -1,0 +1,48 @@
+import { Locator, Page, expect } from '@playwright/test';
+
+export class ShellPage {
+  readonly catalogLink: Locator;
+  readonly salesLink: Locator;
+  readonly serviceLink: Locator;
+  readonly archiveLink: Locator;
+  readonly logoutButton: Locator;
+  readonly mobileMenuButton: Locator;
+
+  constructor(private readonly page: Page) {
+    this.catalogLink = page.getByRole('link', { name: /Каталог товарів/ });
+    this.salesLink = page.getByRole('link', { name: /Продажі/ });
+    this.serviceLink = page.getByRole('link', { name: /Сервіс/ });
+    this.archiveLink = page.getByRole('link', { name: /Архів замовлень/ });
+    this.logoutButton = page.getByRole('button', { name: 'Вийти' });
+    this.mobileMenuButton = page.getByRole('button', { name: 'Відкрити меню навігації' });
+  }
+
+  async openCatalog(): Promise<void> {
+    await this.catalogLink.click();
+    await expect(this.page).toHaveURL(/\/crm\/catalog$/);
+    await expect(this.page.getByRole('heading', { name: 'Каталог товарів' })).toBeVisible();
+  }
+
+  async openSales(): Promise<void> {
+    await this.salesLink.click();
+    await expect(this.page).toHaveURL(/\/crm\/sales$/);
+    await expect(this.page.getByRole('heading', { name: 'Продажі' })).toBeVisible();
+  }
+
+  async openService(): Promise<void> {
+    await this.serviceLink.click();
+    await expect(this.page).toHaveURL(/\/crm\/service$/);
+    await expect(this.page.getByRole('heading', { name: 'Сервіс' })).toBeVisible();
+  }
+
+  async openArchive(): Promise<void> {
+    await this.archiveLink.click();
+    await expect(this.page).toHaveURL(/\/crm\/archive$/);
+    await expect(this.page.getByRole('heading', { name: 'Архів замовлень' })).toBeVisible();
+  }
+
+  async logout(): Promise<void> {
+    await this.logoutButton.click();
+    await expect(this.page).toHaveURL(/\/$/);
+  }
+}

@@ -180,4 +180,109 @@ describe('CrmStoreService', () => {
     const secondSeq = Number.parseInt(secondSale.number.split('-')[2], 10);
     expect(secondSeq).toBe(firstSeq + 1);
   });
+
+  it('detects duplicate SKU case-insensitively and ignores the excluded product id', () => {
+    const store = TestBed.inject(CrmStoreService);
+    const existing = store.products()[0];
+
+    expect(store.isSkuDuplicate(existing.sku)).toBe(true);
+    expect(store.isSkuDuplicate(`  ${existing.sku.toLowerCase()}  `)).toBe(true);
+    expect(store.isSkuDuplicate(existing.sku, existing.id)).toBe(false);
+    expect(store.isSkuDuplicate('UNIQUE-SKU-999')).toBe(false);
+    expect(store.isSkuDuplicate('   ')).toBe(false);
+  });
+
+  it('clamps sale discount to subtotal and computes total from items', () => {
+    const store = TestBed.inject(CrmStoreService);
+    const product = store.products()[1];
+    const sale = store.addSale({
+      customerName: 'Тест Знижка',
+      customerPhone: '',
+      paymentMethod: 'Картка',
+      status: 'Нове',
+      items: [
+        {
+          productId: product.id,
+          productName: product.name,
+          sku: product.sku,
+          qty: 2,
+          price: 1000,
+          warrantyMonths: 12,
+        },
+      ],
+      discount: 9999,
+      total: 0,
+      notes: '',
+    });
+
+    expect(sale.discount).toBe(2000);
+    expect(sale.total).toBe(0);
+
+    const normalSale = store.addSale({
+      customerName: 'Тест Норм',
+      customerPhone: '',
+      paymentMethod: 'Готівка',
+      status: 'Нове',
+      items: [
+        {
+          productId: product.id,
+          productName: product.name,
+          sku: product.sku,
+          qty: 2,
+          price: 1000,
+          warrantyMonths: 12,
+        },
+      ],
+      discount: 250,
+      total: 1,
+      notes: '',
+    });
+
+    expect(normalSale.discount).toBe(250);
+    expect(normalSale.total).toBe(1750);
+  });
+
+  it('preserves previousStatus across archive and restore for sales and falls back to Виконано', () => {
+    const store = TestBed.inject(CrmStoreService);
+    const activeSale = store.activeSales()[0];
+    expect(activeSale.status).toBe('Оплачено');
+
+    const archived = store.archiveSale(activeSale.id);
+    expect(archived?.status).toBe('Архів');
+    expect(archived?.previousStatus).toBe('Оплачено');
+
+    const restored = store.restoreSale(activeSale.id);
+    expect(restored?.status).toBe('Оплачено');
+    expect(restored?.previousStatus).toBeUndefined();
+
+    // Legacy seed archived order has no previousStatus -> falls back to 'Виконано'.
+    const legacyArchived = store.archivedSales().find((s) => s.id === 's-2');
+    expect(legacyArchived).toBeDefined();
+    expect(legacyArchived?.previousStatus).toBeUndefined();
+
+    const restoredLegacy = store.restoreSale('s-2');
+    expect(restoredLegacy?.status).toBe('Виконано');
+  });
+
+  it('preserves previousStatus across archive and restore for services and falls back to Видано', () => {
+    const store = TestBed.inject(CrmStoreService);
+    const activeService = store.activeServices()[0];
+    expect(activeService.status).toBe('В роботі');
+
+    const archived = store.archiveService(activeService.id);
+    expect(archived?.status).toBe('Архів');
+    expect(archived?.previousStatus).toBe('В роботі');
+
+    const restored = store.restoreService(activeService.id);
+    expect(restored?.status).toBe('В роботі');
+    expect(restored?.previousStatus).toBeUndefined();
+
+    // Legacy seed archived service has no previousStatus -> falls back to 'Видано'.
+    const legacyArchived = store.archivedServices().find((s) => s.id === 'r-2');
+    expect(legacyArchived).toBeDefined();
+    expect(legacyArchived?.previousStatus).toBeUndefined();
+
+    const restoredLegacy = store.restoreService('r-2');
+    expect(restoredLegacy?.status).toBe('Видано');
+  });
 });

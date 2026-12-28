@@ -12,6 +12,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { ACTIVE_SALE_STATUSES, SaleOrder, SaleStatus } from '../../core/models';
+import { NotificationService } from '../../core/notification.service';
 import { openPrintA5Dialog } from '../../shared/print-a5-dialog.component';
 import { SaleDialogComponent } from './sale-dialog.component';
 
@@ -39,7 +40,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
           <p class="page-subtitle">Оформлення замовлень, контроль оплати та друк товарного чеку A5</p>
         </div>
         <button mat-flat-button type="button" (click)="openCreateModal()">
-          <mat-icon>add</mat-icon>
+          <mat-icon aria-hidden="true">add</mat-icon>
           Новий продаж
         </button>
       </div>
@@ -49,6 +50,13 @@ import { SaleDialogComponent } from './sale-dialog.component';
           <mat-card-content>
             <div class="stat-label">Активні продажі</div>
             <div class="stat-value primary">{{ activeSales().length }}</div>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card appearance="outlined">
+          <mat-card-content>
+            <div class="stat-label">Очікують оплати</div>
+            <div class="stat-value warning">{{ pendingCount() }}</div>
           </mat-card-content>
         </mat-card>
 
@@ -73,7 +81,38 @@ import { SaleDialogComponent } from './sale-dialog.component';
               [value]="searchQuery()"
               (input)="searchQuery.set(searchInput.value)"
             >
+            @if (searchQuery()) {
+              <button
+                mat-icon-button
+                matSuffix
+                type="button"
+                aria-label="Очистити пошук"
+                (click)="searchQuery.set('')"
+              >
+                <mat-icon aria-hidden="true">close</mat-icon>
+              </button>
+            }
           </mat-form-field>
+
+          <mat-form-field class="toolbar-filter" subscriptSizing="dynamic">
+            <mat-label>Статус</mat-label>
+            <mat-select
+              [value]="selectedStatus()"
+              (valueChange)="selectedStatus.set($event)"
+            >
+              <mat-option value="">Усі статуси</mat-option>
+              @for (st of statuses; track st) {
+                <mat-option [value]="st">{{ st }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <div class="toolbar-meta">
+            <span>Показано {{ filteredSales().length }} з {{ activeSales().length }}</span>
+            @if (hasActiveFilters()) {
+              <button mat-button type="button" (click)="resetFilters()">Скинути фільтри</button>
+            }
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -149,16 +188,16 @@ import { SaleDialogComponent } from './sale-dialog.component';
                   [attr.aria-label]="'Друк чеку ' + order.number"
                   (click)="openPrint(order)"
                 >
-                  <mat-icon>print</mat-icon>
+                  <mat-icon aria-hidden="true">print</mat-icon>
                 </button>
                 <button
                   mat-icon-button
                   type="button"
                   matTooltip="В архів"
                   [attr.aria-label]="'Архівувати замовлення ' + order.number"
-                  (click)="archiveOrder(order.id)"
+                  (click)="archiveOrder(order)"
                 >
-                  <mat-icon>archive</mat-icon>
+                  <mat-icon aria-hidden="true">archive</mat-icon>
                 </button>
               </td>
             </ng-container>
@@ -168,7 +207,21 @@ import { SaleDialogComponent } from './sale-dialog.component';
 
             <tr *matNoDataRow>
               <td class="empty-state" [attr.colspan]="displayedColumns.length">
-                Активних продажів не знайдено.
+                <div class="empty-state-content">
+                  <mat-icon class="empty-state-icon" aria-hidden="true">point_of_sale</mat-icon>
+                  @if (hasActiveFilters()) {
+                    <span>Активних продажів за вашим запитом не знайдено.</span>
+                    <button mat-stroked-button type="button" (click)="resetFilters()">
+                      Скинути фільтри
+                    </button>
+                  } @else {
+                    <span>Активних продажів ще немає.</span>
+                    <button mat-flat-button type="button" (click)="openCreateModal()">
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                      Новий продаж
+                    </button>
+                  }
+                </div>
               </td>
             </tr>
           </table>
@@ -180,6 +233,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
 export class SalesComponent {
   private readonly store = inject(CrmStoreService);
   private readonly dialog = inject(MatDialog);
+  private readonly notifications = inject(NotificationService);
 
   protected readonly statuses = ACTIVE_SALE_STATUSES;
   protected readonly displayedColumns: readonly string[] = [
@@ -194,6 +248,14 @@ export class SalesComponent {
 
   protected readonly activeSales = this.store.activeSales;
   protected readonly searchQuery = signal('');
+  protected readonly selectedStatus = signal('');
+  protected readonly hasActiveFilters = computed(
+    () => this.searchQuery().trim().length > 0 || this.selectedStatus().length > 0,
+  );
+
+  protected readonly pendingCount = computed(
+    () => this.activeSales().filter((order) => order.status === 'Нове').length,
+  );
 
   protected readonly totalRevenue = computed(() =>
     this.activeSales().reduce((sum, order) => sum + order.total, 0),
@@ -201,15 +263,23 @@ export class SalesComponent {
 
   protected readonly filteredSales = computed<readonly SaleOrder[]>(() => {
     const query = this.searchQuery().trim().toLowerCase();
-    if (!query) return this.activeSales();
-    return this.activeSales().filter(
-      (order) =>
+    const status = this.selectedStatus();
+    return this.activeSales().filter((order) => {
+      const matchesStatus = !status || order.status === status;
+      const matchesQuery =
+        !query ||
         order.number.toLowerCase().includes(query) ||
         order.customerName.toLowerCase().includes(query) ||
         order.customerPhone.toLowerCase().includes(query) ||
-        order.items.some((item) => item.productName.toLowerCase().includes(query)),
-    );
+        order.items.some((item) => item.productName.toLowerCase().includes(query));
+      return matchesStatus && matchesQuery;
+    });
   });
+
+  protected resetFilters(): void {
+    this.searchQuery.set('');
+    this.selectedStatus.set('');
+  }
 
   protected openCreateModal(): void {
     const ref = this.dialog.open<SaleDialogComponent, undefined, SaleOrder | null>(
@@ -221,6 +291,7 @@ export class SalesComponent {
     );
     ref.afterClosed().subscribe((created) => {
       if (created) {
+        this.notifications.notify(`Замовлення ${created.number} оформлено`);
         this.openPrint(created);
       }
     });
@@ -228,10 +299,17 @@ export class SalesComponent {
 
   protected changeStatus(id: string, status: SaleStatus): void {
     this.store.updateSaleStatus(id, status);
+    this.notifications.notify(`Статус замовлення змінено на «${status}»`);
   }
 
-  protected archiveOrder(id: string): void {
-    this.store.updateSaleStatus(id, 'Архів');
+  protected archiveOrder(order: SaleOrder): void {
+    this.store.archiveSale(order.id);
+    this.notifications.notifyWithUndo(
+      `Замовлення ${order.number} перенесено в архів`,
+      () => {
+        this.store.restoreSale(order.id);
+      },
+    );
   }
 
   protected openPrint(order: SaleOrder): void {

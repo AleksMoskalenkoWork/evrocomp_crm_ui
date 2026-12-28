@@ -6,6 +6,8 @@ import {
   SaleStatus,
   ServiceOrder,
   ServiceStatus,
+  isActiveSaleStatus,
+  isActiveServiceStatus,
   isDeviceType,
   isPaymentMethod,
   isProductCategory,
@@ -76,6 +78,7 @@ function isSaleOrder(value: unknown): value is SaleOrder {
     isString(value['customerPhone']) &&
     isPaymentMethod(value['paymentMethod']) &&
     isSaleStatus(value['status']) &&
+    (value['previousStatus'] === undefined || isActiveSaleStatus(value['previousStatus'])) &&
     Array.isArray(items) &&
     items.every(isSaleItem) &&
     isNonNegativeNumber(value['discount']) &&
@@ -102,6 +105,7 @@ function isServiceOrder(value: unknown): value is ServiceOrder {
     isString(value['workDone']) &&
     isNonNegativeNumber(value['estimatedCost']) &&
     isServiceStatus(value['status']) &&
+    (value['previousStatus'] === undefined || isActiveServiceStatus(value['previousStatus'])) &&
     isString(value['technician'])
   );
 }
@@ -323,6 +327,17 @@ export class CrmStoreService {
     this._services().filter((order) => order.status === 'Архів'),
   );
 
+  isSkuDuplicate(sku: string, excludeProductId?: string): boolean {
+    const normalized = sku.trim().toLowerCase();
+    if (!normalized) {
+      return false;
+    }
+    return this._products().some(
+      (product) =>
+        product.id !== excludeProductId && product.sku.trim().toLowerCase() === normalized,
+    );
+  }
+
   addProduct(data: Omit<Product, 'id'>): Product {
     const product: Product = { ...data, id: this.createId('p') };
     this._products.update((items) => [product, ...items]);
@@ -344,8 +359,16 @@ export class CrmStoreService {
 
   addSale(data: Omit<SaleOrder, 'id' | 'number' | 'createdAt'>): SaleOrder {
     const year = new Date().getFullYear();
+    const subtotal = data.items.reduce((sum, item) => sum + item.qty * item.price, 0);
+    const normalizedDiscount =
+      data.items.length > 0
+        ? Math.min(subtotal, Math.max(0, data.discount))
+        : Math.max(0, data.discount);
+    const total = Math.max(0, subtotal - normalizedDiscount);
     const order: SaleOrder = {
       ...data,
+      discount: normalizedDiscount,
+      total,
       id: this.createId('s'),
       number: nextOrderNumber(
         'П',
@@ -374,9 +397,39 @@ export class CrmStoreService {
 
   updateSaleStatus(id: string, status: SaleStatus): void {
     this._sales.update((items) =>
-      items.map((item) => (item.id === id ? { ...item, status } : item)),
+      items.map((item) => {
+        if (item.id !== id) {
+          return item;
+        }
+        if (status === 'Архів') {
+          return item.status === 'Архів'
+            ? item
+            : { ...item, status, previousStatus: item.status };
+        }
+        const { previousStatus: _ignored, ...rest } = item;
+        return { ...rest, status };
+      }),
     );
     this.saveState();
+  }
+
+  archiveSale(id: string): SaleOrder | null {
+    const target = this._sales().find((item) => item.id === id);
+    if (!target) {
+      return null;
+    }
+    this.updateSaleStatus(id, 'Архів');
+    return this._sales().find((item) => item.id === id) ?? null;
+  }
+
+  restoreSale(id: string): SaleOrder | null {
+    const target = this._sales().find((item) => item.id === id);
+    if (!target) {
+      return null;
+    }
+    const restoredStatus = target.previousStatus ?? 'Виконано';
+    this.updateSaleStatus(id, restoredStatus);
+    return this._sales().find((item) => item.id === id) ?? null;
   }
 
   deleteSale(id: string): void {
@@ -415,9 +468,39 @@ export class CrmStoreService {
 
   updateServiceStatus(id: string, status: ServiceStatus): void {
     this._services.update((items) =>
-      items.map((item) => (item.id === id ? { ...item, status } : item)),
+      items.map((item) => {
+        if (item.id !== id) {
+          return item;
+        }
+        if (status === 'Архів') {
+          return item.status === 'Архів'
+            ? item
+            : { ...item, status, previousStatus: item.status };
+        }
+        const { previousStatus: _ignored, ...rest } = item;
+        return { ...rest, status };
+      }),
     );
     this.saveState();
+  }
+
+  archiveService(id: string): ServiceOrder | null {
+    const target = this._services().find((item) => item.id === id);
+    if (!target) {
+      return null;
+    }
+    this.updateServiceStatus(id, 'Архів');
+    return this._services().find((item) => item.id === id) ?? null;
+  }
+
+  restoreService(id: string): ServiceOrder | null {
+    const target = this._services().find((item) => item.id === id);
+    if (!target) {
+      return null;
+    }
+    const restoredStatus = target.previousStatus ?? 'Видано';
+    this.updateServiceStatus(id, restoredStatus);
+    return this._services().find((item) => item.id === id) ?? null;
   }
 
   deleteService(id: string): void {

@@ -12,6 +12,7 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { SaleOrder, ServiceOrder } from '../../core/models';
+import { NotificationService } from '../../core/notification.service';
 import {
   ConfirmDialogComponent,
   ConfirmDialogData,
@@ -113,7 +114,25 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
               [value]="searchQuery()"
               (input)="searchQuery.set(searchInput.value)"
             >
+            @if (searchQuery()) {
+              <button
+                mat-icon-button
+                matSuffix
+                type="button"
+                aria-label="Очистити пошук"
+                (click)="searchQuery.set('')"
+              >
+                <mat-icon aria-hidden="true">close</mat-icon>
+              </button>
+            }
           </mat-form-field>
+
+          <div class="toolbar-meta">
+            <span>Показано {{ filteredRows().length }} з {{ allRows().length }}</span>
+            @if (hasActiveFilters()) {
+              <button mat-button type="button" (click)="resetFilters()">Скинути фільтри</button>
+            }
+          </div>
         </div>
 
         <mat-tab-group
@@ -189,7 +208,7 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
                 [attr.aria-label]="'Друк документа ' + row.number"
                 (click)="openPrint(row)"
               >
-                <mat-icon>print</mat-icon>
+                <mat-icon aria-hidden="true">print</mat-icon>
               </button>
               <button
                 mat-icon-button
@@ -198,7 +217,7 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
                 [attr.aria-label]="'Відновити ' + row.number"
                 (click)="restore(row)"
               >
-                <mat-icon>restore</mat-icon>
+                <mat-icon aria-hidden="true">restore</mat-icon>
               </button>
               <button
                 mat-icon-button
@@ -207,7 +226,7 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
                 [attr.aria-label]="'Видалити ' + row.number"
                 (click)="remove(row)"
               >
-                <mat-icon>delete</mat-icon>
+                <mat-icon aria-hidden="true">delete</mat-icon>
               </button>
             </td>
           </ng-container>
@@ -217,7 +236,17 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
 
           <tr *matNoDataRow>
             <td class="empty-state" [attr.colspan]="displayedColumns.length">
-              Записів в архіві не знайдено.
+              <div class="empty-state-content">
+                <mat-icon class="empty-state-icon" aria-hidden="true">archive</mat-icon>
+                @if (hasActiveFilters()) {
+                  <span>Записів в архіві за вашим запитом не знайдено.</span>
+                  <button mat-stroked-button type="button" (click)="resetFilters()">
+                    Скинути фільтри
+                  </button>
+                } @else {
+                  <span>В архіві ще немає записів.</span>
+                }
+              </div>
             </td>
           </tr>
         </table>
@@ -228,6 +257,7 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
 export class ArchiveComponent {
   private readonly store = inject(CrmStoreService);
   private readonly dialog = inject(MatDialog);
+  private readonly notifications = inject(NotificationService);
 
   protected readonly displayedColumns: readonly string[] = [
     'kind',
@@ -243,6 +273,9 @@ export class ArchiveComponent {
 
   protected readonly filter = signal<ArchiveFilter>('all');
   protected readonly searchQuery = signal('');
+  protected readonly hasActiveFilters = computed(
+    () => this.searchQuery().trim().length > 0 || this.filter() !== 'all',
+  );
 
   protected readonly selectedTabIndex = computed<number>(() => {
     const current = this.filter();
@@ -300,6 +333,11 @@ export class ArchiveComponent {
     this.allRows().reduce((sum, row) => sum + row.amount, 0),
   );
 
+  protected resetFilters(): void {
+    this.searchQuery.set('');
+    this.filter.set('all');
+  }
+
   protected onTabChange(index: number): void {
     if (index === 1) {
       this.filter.set('sale');
@@ -321,9 +359,19 @@ export class ArchiveComponent {
 
   protected restore(row: ArchiveRow): void {
     if (row.kind === 'sale') {
-      this.store.updateSaleStatus(row.id, 'Виконано');
+      const restored = this.store.restoreSale(row.id);
+      if (restored) {
+        this.notifications.notify(
+          `Замовлення ${row.number} відновлено зі статусом «${restored.status}»`,
+        );
+      }
     } else {
-      this.store.updateServiceStatus(row.id, 'Видано');
+      const restored = this.store.restoreService(row.id);
+      if (restored) {
+        this.notifications.notify(
+          `Заявку ${row.number} відновлено зі статусом «${restored.status}»`,
+        );
+      }
     }
   }
 
@@ -335,6 +383,7 @@ export class ArchiveComponent {
           title: 'Видалити запис з архіву?',
           message: `Запис ${row.number} (${row.customerName}) буде видалено без можливості відновлення.`,
           confirmLabel: 'Видалити',
+          destructive: true,
         },
         width: '440px',
         maxWidth: '95vw',
@@ -349,6 +398,7 @@ export class ArchiveComponent {
       } else {
         this.store.deleteService(row.id);
       }
+      this.notifications.notify(`Запис ${row.number} видалено з архіву`);
     });
   }
 }

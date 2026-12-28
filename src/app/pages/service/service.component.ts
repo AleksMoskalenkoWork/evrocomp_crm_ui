@@ -15,8 +15,9 @@ import {
   ServiceOrder,
   ServiceStatus,
 } from '../../core/models';
+import { NotificationService } from '../../core/notification.service';
 import { openPrintA5Dialog } from '../../shared/print-a5-dialog.component';
-import { ServiceDialogComponent } from './service-dialog.component';
+import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.component';
 
 @Component({
   selector: 'app-service',
@@ -41,7 +42,7 @@ import { ServiceDialogComponent } from './service-dialog.component';
           <p class="page-subtitle">Облік ремонтів, діагностики, статусів та друк квитанцій A5</p>
         </div>
         <button mat-flat-button type="button" (click)="openCreateModal()">
-          <mat-icon>add</mat-icon>
+          <mat-icon aria-hidden="true">add</mat-icon>
           Прийняти в ремонт
         </button>
       </div>
@@ -82,6 +83,17 @@ import { ServiceDialogComponent } from './service-dialog.component';
               [value]="searchQuery()"
               (input)="searchQuery.set(searchInput.value)"
             >
+            @if (searchQuery()) {
+              <button
+                mat-icon-button
+                matSuffix
+                type="button"
+                aria-label="Очистити пошук"
+                (click)="searchQuery.set('')"
+              >
+                <mat-icon aria-hidden="true">close</mat-icon>
+              </button>
+            }
           </mat-form-field>
 
           <mat-form-field class="toolbar-filter" subscriptSizing="dynamic">
@@ -96,6 +108,13 @@ import { ServiceDialogComponent } from './service-dialog.component';
               }
             </mat-select>
           </mat-form-field>
+
+          <div class="toolbar-meta">
+            <span>Показано {{ filteredServices().length }} з {{ activeServices().length }}</span>
+            @if (hasActiveFilters()) {
+              <button mat-button type="button" (click)="resetFilters()">Скинути фільтри</button>
+            }
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -168,7 +187,7 @@ import { ServiceDialogComponent } from './service-dialog.component';
                   [attr.aria-label]="'Друк квитанції ' + srv.number"
                   (click)="openPrint(srv)"
                 >
-                  <mat-icon>print</mat-icon>
+                  <mat-icon aria-hidden="true">print</mat-icon>
                 </button>
                 <button
                   mat-icon-button
@@ -177,16 +196,16 @@ import { ServiceDialogComponent } from './service-dialog.component';
                   [attr.aria-label]="'Редагувати заявку ' + srv.number"
                   (click)="openEditModal(srv)"
                 >
-                  <mat-icon>edit</mat-icon>
+                  <mat-icon aria-hidden="true">edit</mat-icon>
                 </button>
                 <button
                   mat-icon-button
                   type="button"
                   matTooltip="В архів"
                   [attr.aria-label]="'Архівувати заявку ' + srv.number"
-                  (click)="archiveOrder(srv.id)"
+                  (click)="archiveOrder(srv)"
                 >
-                  <mat-icon>archive</mat-icon>
+                  <mat-icon aria-hidden="true">archive</mat-icon>
                 </button>
               </td>
             </ng-container>
@@ -196,7 +215,21 @@ import { ServiceDialogComponent } from './service-dialog.component';
 
             <tr *matNoDataRow>
               <td class="empty-state" [attr.colspan]="displayedColumns.length">
-                Активних сервісних заявок не знайдено.
+                <div class="empty-state-content">
+                  <mat-icon class="empty-state-icon" aria-hidden="true">build</mat-icon>
+                  @if (hasActiveFilters()) {
+                    <span>Активних сервісних заявок за вашим запитом не знайдено.</span>
+                    <button mat-stroked-button type="button" (click)="resetFilters()">
+                      Скинути фільтри
+                    </button>
+                  } @else {
+                    <span>Активних сервісних заявок ще немає.</span>
+                    <button mat-flat-button type="button" (click)="openCreateModal()">
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                      Прийняти в ремонт
+                    </button>
+                  }
+                </div>
               </td>
             </tr>
           </table>
@@ -208,6 +241,7 @@ import { ServiceDialogComponent } from './service-dialog.component';
 export class ServiceComponent {
   private readonly store = inject(CrmStoreService);
   private readonly dialog = inject(MatDialog);
+  private readonly notifications = inject(NotificationService);
 
   protected readonly statuses = ACTIVE_SERVICE_STATUSES;
   protected readonly displayedColumns: readonly string[] = [
@@ -223,6 +257,9 @@ export class ServiceComponent {
   protected readonly activeServices = this.store.activeServices;
   protected readonly searchQuery = signal('');
   protected readonly selectedStatus = signal('');
+  protected readonly hasActiveFilters = computed(
+    () => this.searchQuery().trim().length > 0 || this.selectedStatus().length > 0,
+  );
 
   protected readonly readyCount = computed(
     () => this.activeServices().filter((s) => s.status === 'Готово').length,
@@ -247,39 +284,59 @@ export class ServiceComponent {
     });
   });
 
+  protected resetFilters(): void {
+    this.searchQuery.set('');
+    this.selectedStatus.set('');
+  }
+
   protected openCreateModal(): void {
-    const ref = this.dialog.open<ServiceDialogComponent, ServiceOrder | null, ServiceOrder | null>(
+    const ref = this.dialog.open<
       ServiceDialogComponent,
-      {
-        data: null,
-        width: '780px',
-        maxWidth: '95vw',
-      },
-    );
-    ref.afterClosed().subscribe((created) => {
-      if (created) {
-        this.openPrint(created);
+      ServiceOrder | null,
+      ServiceDialogResult | null
+    >(ServiceDialogComponent, {
+      data: null,
+      width: '780px',
+      maxWidth: '95vw',
+    });
+    ref.afterClosed().subscribe((result) => {
+      if (result?.action === 'created') {
+        this.notifications.notify(`Заявку ${result.order.number} створено`);
+        this.openPrint(result.order);
       }
     });
   }
 
   protected openEditModal(srv: ServiceOrder): void {
-    this.dialog.open<ServiceDialogComponent, ServiceOrder | null, ServiceOrder | null>(
+    const ref = this.dialog.open<
       ServiceDialogComponent,
-      {
-        data: srv,
-        width: '780px',
-        maxWidth: '95vw',
-      },
-    );
+      ServiceOrder | null,
+      ServiceDialogResult | null
+    >(ServiceDialogComponent, {
+      data: srv,
+      width: '780px',
+      maxWidth: '95vw',
+    });
+    ref.afterClosed().subscribe((result) => {
+      if (result?.action === 'updated') {
+        this.notifications.notify(`Заявку ${result.order.number} оновлено`);
+      }
+    });
   }
 
   protected changeStatus(id: string, status: ServiceStatus): void {
     this.store.updateServiceStatus(id, status);
+    this.notifications.notify(`Статус заявки змінено на «${status}»`);
   }
 
-  protected archiveOrder(id: string): void {
-    this.store.updateServiceStatus(id, 'Архів');
+  protected archiveOrder(srv: ServiceOrder): void {
+    this.store.archiveService(srv.id);
+    this.notifications.notifyWithUndo(
+      `Заявку ${srv.number} перенесено в архів`,
+      () => {
+        this.store.restoreService(srv.id);
+      },
+    );
   }
 
   protected openPrint(order: ServiceOrder): void {
