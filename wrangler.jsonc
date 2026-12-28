@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "evrocomp-crm-ui",
+  "compatibility_date": "2026-12-28",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist/evrocomp/browser",
+    "not_found_handling": "single-page-application"
+  }
+}
