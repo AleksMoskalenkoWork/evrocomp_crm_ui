@@ -10,9 +10,9 @@
     "not_found_handling": "single-page-application"
   },
   "routes": [
-    {
-      "pattern": "evrocomp.co.ua",
-      "custom_domain": true
-    }
+    // {
+    //   "pattern": "evrocomp.co.ua",
+    //   "custom_domain": true
+    // }
   ]
 }
