@@ -181,7 +181,7 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
           <ng-container matColumnDef="customer">
             <th mat-header-cell *matHeaderCellDef>Клієнт</th>
             <td mat-cell *matCellDef="let row">
-              <div class="cell-primary">{{ row.customerName }}</div>
+              <div class="cell-primary">{{ row.customerName || '—' }}</div>
               <div class="cell-muted">{{ row.customerPhone || '—' }}</div>
             </td>
           </ng-container>
@@ -376,12 +376,13 @@ export class ArchiveComponent {
   }
 
   protected remove(row: ArchiveRow): void {
+    const customerPart = row.customerName ? ` (${row.customerName})` : '';
     const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
       ConfirmDialogComponent,
       {
         data: {
           title: 'Видалити запис з архіву?',
-          message: `Запис ${row.number} (${row.customerName}) буде видалено без можливості відновлення.`,
+          message: `Запис ${row.number}${customerPart} буде видалено без можливості відновлення.`,
           confirmLabel: 'Видалити',
           destructive: true,
         },

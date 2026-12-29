@@ -128,7 +128,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
             <ng-container matColumnDef="customer">
               <th mat-header-cell *matHeaderCellDef>Клієнт</th>
               <td mat-cell *matCellDef="let order">
-                <div class="cell-primary">{{ order.customerName }}</div>
+                <div class="cell-primary">{{ order.customerName || '—' }}</div>
                 <div class="cell-muted">{{ order.customerPhone || '—' }}</div>
               </td>
             </ng-container>

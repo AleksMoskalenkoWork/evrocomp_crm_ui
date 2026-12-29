@@ -32,7 +32,6 @@ import {
   SaleItem,
   SaleOrder,
 } from '../../core/models';
-import { nonBlankValidator } from '../../core/validators';
 
 @Component({
   selector: 'app-sale-dialog',
@@ -121,11 +120,7 @@ import { nonBlankValidator } from '../../core/validators';
               type="text"
               formControlName="customerName"
               placeholder="Іван Петренко"
-              required
             >
-            @if (saleForm.controls.customerName.hasError('required')) {
-              <mat-error>Вкажіть покупця</mat-error>
-            }
           </mat-form-field>
 
           <mat-form-field>
@@ -369,7 +364,7 @@ export class SaleDialogComponent {
   };
 
   protected readonly saleForm = this.fb.nonNullable.group({
-    customerName: ['', nonBlankValidator],
+    customerName: [''],
     customerPhone: [''],
     paymentMethod: this.fb.nonNullable.control<PaymentMethod>('Готівка', Validators.required),
     discount: this.fb.nonNullable.control<number>(0, [

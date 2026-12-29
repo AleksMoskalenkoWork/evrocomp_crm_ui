@@ -72,6 +72,34 @@ test.describe('Sales and A5 print preview', () => {
     await expect(saleDialog.getByRole('button', { name: 'Оформити продаж' })).toBeDisabled();
   });
 
+  test('allows creating a sale without customer name', async ({
+    page,
+    loginPage,
+    shellPage,
+    salesPage,
+  }) => {
+    await loginPage.signIn();
+    await shellPage.openSales();
+
+    const saleDialog = await salesPage.openCreateDialog();
+    await salesPage.selectProductInDialog(saleDialog, /Миша Logitech M185 Wireless/);
+    await saleDialog.getByRole('button', { name: 'Додати' }).click();
+
+    const submitButton = saleDialog.getByRole('button', { name: 'Оформити продаж' });
+    await expect(submitButton).toBeEnabled();
+    await submitButton.click();
+
+    const printDialog = page.getByRole('dialog');
+    await expect(
+      printDialog.getByRole('heading', { name: 'Друк документа (формат A5)' }),
+    ).toBeVisible();
+    await expect(printDialog.getByText('Клієнт', { exact: true }).locator('..')).toContainText('—');
+    await printDialog.getByRole('button', { name: 'Закрити' }).click();
+    await expect(printDialog).toBeHidden();
+
+    await expect(salesPage.row(/П-2026-003/)).toBeVisible();
+  });
+
   test('creates a sale, previews A5 receipt, deducts stock, filters, and supports archive Undo', async ({
     page,
     loginPage,

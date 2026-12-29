@@ -64,7 +64,7 @@ export type PrintA5DialogData =
               <div class="a5-grid">
                 <div>
                   <div class="a5-label">Клієнт</div>
-                  <div class="a5-value">{{ data.order.customerName }}</div>
+                  <div class="a5-value">{{ data.order.customerName || '—' }}</div>
                 </div>
                 <div>
                   <div class="a5-label">Телефон</div>
