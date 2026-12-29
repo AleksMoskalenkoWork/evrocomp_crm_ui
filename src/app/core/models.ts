@@ -40,11 +40,23 @@ export interface Product {
   readonly id: string;
   readonly sku: string;
   readonly name: string;
-  readonly category: ProductCategory;
+  readonly category: ProductCategory | '';
+  readonly costPrice: number;
   readonly price: number;
   readonly stock: number;
   readonly warrantyMonths: number;
   readonly description: string;
+}
+
+export interface ProductMarkup {
+  readonly amount: number;
+  readonly percent: number | null;
+}
+
+export function calculateProductMarkup(costPrice: number, price: number): ProductMarkup {
+  const amount = price - costPrice;
+  const percent = costPrice > 0 ? (amount / costPrice) * 100 : null;
+  return { amount, percent };
 }
 
 export interface SaleItem {

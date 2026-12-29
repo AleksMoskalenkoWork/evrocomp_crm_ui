@@ -17,11 +17,11 @@ import {
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models';
-import { nonBlankValidator } from '../../core/validators';
 
 @Component({
   selector: 'app-product-dialog',
@@ -32,11 +32,32 @@ import { nonBlankValidator } from '../../core/validators';
     MatDialogActions,
     MatDialogClose,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatSelectModule,
     MatButtonModule,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    .form-grid {
+      align-items: start;
+    }
+
+    .sku-field-group {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.25rem;
+    }
+
+    .sku-input-field {
+      width: 100%;
+    }
+
+    .generate-sku-btn {
+      padding-inline: 0.5rem;
+    }
+  `,
   template: `
     <h2 mat-dialog-title>{{ data ? 'Редагувати товар' : 'Новий товар' }}</h2>
 
@@ -50,32 +71,32 @@ import { nonBlankValidator } from '../../core/validators';
               type="text"
               formControlName="name"
               placeholder="Наприклад: SSD Kingston NV2 1TB"
-              required
             >
-            @if (productForm.controls.name.hasError('required')) {
-              <mat-error>Вкажіть назву товару</mat-error>
-            }
           </mat-form-field>
 
-          <mat-form-field>
-            <mat-label>Артикул (SKU)</mat-label>
-            <input
-              matInput
-              type="text"
-              formControlName="sku"
-              placeholder="SSD-KIN-1TB"
-              required
-            >
-            @if (productForm.controls.sku.hasError('required')) {
-              <mat-error>Вкажіть артикул</mat-error>
-            } @else if (productForm.controls.sku.hasError('duplicateSku')) {
-              <mat-error>Товар із таким артикулом уже існує</mat-error>
-            }
-          </mat-form-field>
+          <div class="sku-field-group">
+            <mat-form-field class="sku-input-field" subscriptSizing="dynamic">
+              <mat-label>Артикул (SKU)</mat-label>
+              <input
+                matInput
+                type="text"
+                formControlName="sku"
+                placeholder="Наприклад: 482910"
+              >
+              @if (productForm.controls.sku.hasError('duplicateSku')) {
+                <mat-error>Товар із таким артикулом уже існує</mat-error>
+              }
+            </mat-form-field>
+            <button mat-button type="button" class="generate-sku-btn" (click)="generateSku()">
+              <mat-icon aria-hidden="true">autorenew</mat-icon>
+              Згенерувати артикул
+            </button>
+          </div>
 
           <mat-form-field>
             <mat-label>Категорія</mat-label>
-            <mat-select formControlName="category" required>
+            <mat-select formControlName="category">
+              <mat-option value="">Не вказано</mat-option>
               @for (category of categories; track category) {
                 <mat-option [value]="category">{{ category }}</mat-option>
               }
@@ -83,19 +104,32 @@ import { nonBlankValidator } from '../../core/validators';
           </mat-form-field>
 
           <mat-form-field>
-            <mat-label>Ціна (грн)</mat-label>
+            <mat-label>Вхідна ціна (грн)</mat-label>
             <input
               matInput
               type="number"
               min="0"
-              step="1"
-              formControlName="price"
-              required
+              step="0.01"
+              formControlName="costPrice"
+              placeholder="0"
             >
-            @if (productForm.controls.price.hasError('required')) {
-              <mat-error>Вкажіть ціну</mat-error>
-            } @else if (productForm.controls.price.hasError('min')) {
-              <mat-error>Ціна не може бути відʼємною</mat-error>
+            @if (productForm.controls.costPrice.hasError('min')) {
+              <mat-error>Вхідна ціна не може бути відʼємною</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field>
+            <mat-label>Ціна продажу (грн)</mat-label>
+            <input
+              matInput
+              type="number"
+              min="0"
+              step="0.01"
+              formControlName="price"
+              placeholder="0"
+            >
+            @if (productForm.controls.price.hasError('min')) {
+              <mat-error>Ціна продажу не може бути відʼємною</mat-error>
             }
           </mat-form-field>
 
@@ -107,11 +141,9 @@ import { nonBlankValidator } from '../../core/validators';
               min="0"
               step="1"
               formControlName="stock"
-              required
+              placeholder="0"
             >
-            @if (productForm.controls.stock.hasError('required')) {
-              <mat-error>Вкажіть кількість на складі</mat-error>
-            } @else if (productForm.controls.stock.hasError('min')) {
+            @if (productForm.controls.stock.hasError('min')) {
               <mat-error>Кількість не може бути відʼємною</mat-error>
             }
           </mat-form-field>
@@ -124,11 +156,9 @@ import { nonBlankValidator } from '../../core/validators';
               min="0"
               step="1"
               formControlName="warrantyMonths"
-              required
+              placeholder="0"
             >
-            @if (productForm.controls.warrantyMonths.hasError('required')) {
-              <mat-error>Вкажіть термін гарантії</mat-error>
-            } @else if (productForm.controls.warrantyMonths.hasError('min')) {
+            @if (productForm.controls.warrantyMonths.hasError('min')) {
               <mat-error>Гарантія не може бути відʼємною</mat-error>
             }
           </mat-form-field>
@@ -172,18 +202,31 @@ export class ProductDialogComponent {
     return this.store.isSkuDuplicate(value, this.data?.id) ? { duplicateSku: true } : null;
   };
 
-  protected readonly productForm = this.fb.nonNullable.group({
-    sku: [this.data?.sku ?? '', [nonBlankValidator, this.duplicateSkuValidator]],
-    name: [this.data?.name ?? '', nonBlankValidator],
-    category: this.fb.nonNullable.control<ProductCategory>(
-      this.data?.category ?? PRODUCT_CATEGORIES[0],
-      Validators.required,
-    ),
-    price: [this.data?.price ?? 0, [Validators.required, Validators.min(0)]],
-    stock: [this.data?.stock ?? 1, [Validators.required, Validators.min(0)]],
-    warrantyMonths: [this.data?.warrantyMonths ?? 12, [Validators.required, Validators.min(0)]],
-    description: [this.data?.description ?? ''],
+  protected readonly productForm = this.fb.group({
+    sku: this.fb.nonNullable.control(this.data?.sku ?? '', [this.duplicateSkuValidator]),
+    name: this.fb.nonNullable.control(this.data?.name ?? ''),
+    category: this.fb.nonNullable.control<ProductCategory | ''>(this.data?.category ?? ''),
+    costPrice: this.fb.control<number | null>(this.data ? this.data.costPrice : null, [
+      Validators.min(0),
+    ]),
+    price: this.fb.control<number | null>(this.data ? this.data.price : null, [Validators.min(0)]),
+    stock: this.fb.control<number | null>(this.data ? this.data.stock : null, [Validators.min(0)]),
+    warrantyMonths: this.fb.control<number | null>(this.data ? this.data.warrantyMonths : null, [
+      Validators.min(0),
+    ]),
+    description: this.fb.nonNullable.control(this.data?.description ?? ''),
   });
+
+  protected generateSku(): void {
+    const current = this.productForm.controls.sku.value.trim();
+    let generated = this.store.generateUniqueSku();
+    for (let attempt = 0; attempt < 10 && generated === current; attempt++) {
+      generated = this.store.generateUniqueSku();
+    }
+    this.productForm.controls.sku.setValue(generated);
+    this.productForm.controls.sku.markAsDirty();
+    this.productForm.controls.sku.markAsTouched();
+  }
 
   protected save(): void {
     if (this.productForm.invalid) {
@@ -196,6 +239,7 @@ export class ProductDialogComponent {
       sku: value.sku.trim(),
       name: value.name.trim(),
       category: value.category,
+      costPrice: Math.max(0, Number(value.costPrice) || 0),
       price: Math.max(0, Number(value.price) || 0),
       stock: Math.max(0, Math.floor(Number(value.stock) || 0)),
       warrantyMonths: Math.max(0, Math.floor(Number(value.warrantyMonths) || 0)),

@@ -1,9 +1,10 @@
 import { Locator, Page, expect } from '@playwright/test';
 
 export interface ProductFormInput {
-  readonly name: string;
-  readonly sku: string;
+  readonly name?: string;
+  readonly sku?: string;
   readonly category?: string;
+  readonly costPrice?: string;
   readonly price?: string;
   readonly stock?: string;
   readonly warrantyMonths?: string;
@@ -43,15 +44,26 @@ export class CatalogPage {
     return dialog;
   }
 
+  generateSkuButton(dialog: Locator): Locator {
+    return dialog.getByRole('button', { name: 'Згенерувати артикул' });
+  }
+
   async fillProductDialog(dialog: Locator, input: ProductFormInput): Promise<void> {
-    await dialog.getByLabel('Назва товару').fill(input.name);
-    await dialog.getByLabel('Артикул (SKU)').fill(input.sku);
+    if (input.name !== undefined) {
+      await dialog.getByLabel('Назва товару').fill(input.name);
+    }
+    if (input.sku !== undefined) {
+      await dialog.getByLabel('Артикул (SKU)').fill(input.sku);
+    }
     if (input.category) {
       await dialog.getByRole('combobox', { name: 'Категорія' }).click();
       await this.page.getByRole('option', { name: input.category }).click();
     }
+    if (input.costPrice !== undefined) {
+      await dialog.getByLabel('Вхідна ціна (грн)').fill(input.costPrice);
+    }
     if (input.price !== undefined) {
-      await dialog.getByLabel('Ціна (грн)').fill(input.price);
+      await dialog.getByLabel('Ціна продажу (грн)').fill(input.price);
     }
     if (input.stock !== undefined) {
       await dialog.getByLabel('Кількість на складі').fill(input.stock);

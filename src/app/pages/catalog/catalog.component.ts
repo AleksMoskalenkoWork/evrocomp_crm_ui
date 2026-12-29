@@ -11,7 +11,12 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CrmStoreService } from '../../core/crm-store.service';
-import { PRODUCT_CATEGORIES, Product } from '../../core/models';
+import {
+  PRODUCT_CATEGORIES,
+  Product,
+  ProductMarkup,
+  calculateProductMarkup,
+} from '../../core/models';
 import { NotificationService } from '../../core/notification.service';
 import {
   ConfirmDialogComponent,
@@ -34,6 +39,19 @@ import { ProductDialogComponent } from './product-dialog.component';
     MatTooltipModule,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    .cell-nowrap {
+      white-space: nowrap;
+    }
+
+    .markup-positive {
+      color: #15803d;
+    }
+
+    .markup-negative {
+      color: #b91c1c;
+    }
+  `,
   template: `
     <section>
       <div class="page-header">
@@ -122,14 +140,18 @@ import { ProductDialogComponent } from './product-dialog.component';
             <ng-container matColumnDef="sku">
               <th mat-header-cell *matHeaderCellDef>Артикул</th>
               <td mat-cell *matCellDef="let product">
-                <code>{{ product.sku }}</code>
+                @if (product.sku) {
+                  <code>{{ product.sku }}</code>
+                } @else {
+                  <span class="cell-muted">—</span>
+                }
               </td>
             </ng-container>
 
             <ng-container matColumnDef="name">
               <th mat-header-cell *matHeaderCellDef>Назва</th>
               <td mat-cell *matCellDef="let product">
-                <div class="cell-primary">{{ product.name }}</div>
+                <div class="cell-primary">{{ product.name || 'Без назви' }}</div>
                 @if (product.description) {
                   <div class="cell-muted">{{ product.description }}</div>
                 }
@@ -139,23 +161,20 @@ import { ProductDialogComponent } from './product-dialog.component';
             <ng-container matColumnDef="category">
               <th mat-header-cell *matHeaderCellDef>Категорія</th>
               <td mat-cell *matCellDef="let product">
-                <mat-chip-set aria-label="Категорія товару">
-                  <mat-chip highlighted class="chip-info">{{ product.category }}</mat-chip>
-                </mat-chip-set>
-              </td>
-            </ng-container>
-
-            <ng-container matColumnDef="price">
-              <th mat-header-cell *matHeaderCellDef class="text-right">Ціна</th>
-              <td mat-cell *matCellDef="let product" class="text-right cell-primary">
-                {{ product.price | number: '1.0-0' }} грн
+                @if (product.category) {
+                  <mat-chip-set aria-label="Категорія товару">
+                    <mat-chip highlighted class="chip-info">{{ product.category }}</mat-chip>
+                  </mat-chip-set>
+                } @else {
+                  <span class="cell-muted">—</span>
+                }
               </td>
             </ng-container>
 
             <ng-container matColumnDef="stock">
-              <th mat-header-cell *matHeaderCellDef class="text-right">Залишок</th>
+              <th mat-header-cell *matHeaderCellDef class="text-right">Доступно</th>
               <td mat-cell *matCellDef="let product" class="text-right">
-                <mat-chip-set aria-label="Залишок на складі">
+                <mat-chip-set aria-label="Доступно на складі">
                   <mat-chip
                     highlighted
                     [class.chip-danger]="product.stock === 0"
@@ -168,9 +187,44 @@ import { ProductDialogComponent } from './product-dialog.component';
               </td>
             </ng-container>
 
+            <ng-container matColumnDef="costPrice">
+              <th mat-header-cell *matHeaderCellDef class="text-right">Собівартість</th>
+              <td mat-cell *matCellDef="let product" class="text-right cell-nowrap">
+                {{ product.costPrice | number: '1.0-2' }} грн
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="price">
+              <th mat-header-cell *matHeaderCellDef class="text-right">Ціна продажу</th>
+              <td mat-cell *matCellDef="let product" class="text-right cell-primary cell-nowrap">
+                {{ product.price | number: '1.0-2' }} грн
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="markup">
+              <th mat-header-cell *matHeaderCellDef class="text-right">Націнка</th>
+              <td mat-cell *matCellDef="let product" class="text-right cell-nowrap">
+                @let markup = getMarkup(product);
+                <div
+                  class="cell-primary"
+                  [class.markup-positive]="markup.amount > 0"
+                  [class.markup-negative]="markup.amount < 0"
+                >
+                  {{ markup.amount > 0 ? '+' : '' }}{{ markup.amount | number: '1.0-2' }} грн
+                </div>
+                @if (markup.percent !== null) {
+                  <div class="cell-muted">
+                    {{ markup.percent > 0 ? '+' : '' }}{{ markup.percent | number: '1.0-1' }}%
+                  </div>
+                }
+              </td>
+            </ng-container>
+
             <ng-container matColumnDef="warranty">
               <th mat-header-cell *matHeaderCellDef>Гарантія</th>
-              <td mat-cell *matCellDef="let product">{{ product.warrantyMonths }} міс.</td>
+              <td mat-cell *matCellDef="let product" class="cell-nowrap">
+                {{ product.warrantyMonths }} міс.
+              </td>
             </ng-container>
 
             <ng-container matColumnDef="actions">
@@ -180,7 +234,7 @@ import { ProductDialogComponent } from './product-dialog.component';
                   mat-icon-button
                   type="button"
                   matTooltip="Редагувати"
-                  [attr.aria-label]="'Редагувати ' + product.name"
+                  [attr.aria-label]="'Редагувати ' + productLabel(product)"
                   (click)="openEditModal(product)"
                 >
                   <mat-icon aria-hidden="true">edit</mat-icon>
@@ -189,7 +243,7 @@ import { ProductDialogComponent } from './product-dialog.component';
                   mat-icon-button
                   type="button"
                   matTooltip="Видалити"
-                  [attr.aria-label]="'Видалити ' + product.name"
+                  [attr.aria-label]="'Видалити ' + productLabel(product)"
                   (click)="removeProduct(product)"
                 >
                   <mat-icon aria-hidden="true">delete</mat-icon>
@@ -235,8 +289,10 @@ export class CatalogComponent {
     'sku',
     'name',
     'category',
-    'price',
     'stock',
+    'costPrice',
+    'price',
+    'markup',
     'warranty',
     'actions',
   ];
@@ -269,6 +325,14 @@ export class CatalogComponent {
     });
   });
 
+  protected getMarkup(product: Product): ProductMarkup {
+    return calculateProductMarkup(product.costPrice, product.price);
+  }
+
+  protected productLabel(product: Pick<Product, 'name' | 'sku'>): string {
+    return product.name || product.sku || 'Без назви';
+  }
+
   protected resetFilters(): void {
     this.searchQuery.set('');
     this.selectedCategory.set('');
@@ -286,7 +350,7 @@ export class CatalogComponent {
     ref.afterClosed().subscribe((result) => {
       if (result) {
         const created = this.store.addProduct(result);
-        this.notifications.notify(`Товар «${created.name}» додано до каталогу`);
+        this.notifications.notify(`Товар «${this.productLabel(created)}» додано до каталогу`);
       }
     });
   }
@@ -303,12 +367,13 @@ export class CatalogComponent {
     ref.afterClosed().subscribe((result) => {
       if (result) {
         this.store.updateProduct(product.id, result);
-        this.notifications.notify(`Товар «${result.name}» оновлено`);
+        this.notifications.notify(`Товар «${this.productLabel(result)}» оновлено`);
       }
     });
   }
 
   protected removeProduct(product: Product): void {
+    const label = this.productLabel(product);
     const stockNote =
       product.stock > 0 ? ` На складі обліковується ${product.stock} шт.` : '';
     const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
@@ -316,7 +381,7 @@ export class CatalogComponent {
       {
         data: {
           title: 'Видалити товар?',
-          message: `Ви дійсно хочете видалити «${product.name}» з каталогу?${stockNote}`,
+          message: `Ви дійсно хочете видалити «${label}» з каталогу?${stockNote}`,
           confirmLabel: 'Видалити',
           destructive: true,
         },
@@ -327,7 +392,7 @@ export class CatalogComponent {
     ref.afterClosed().subscribe((confirmed) => {
       if (confirmed) {
         this.store.deleteProduct(product.id);
-        this.notifications.notify(`Товар «${product.name}» видалено`);
+        this.notifications.notify(`Товар «${label}» видалено`);
       }
     });
   }

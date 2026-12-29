@@ -8,6 +8,7 @@ export interface SeedProduct {
   readonly sku: string;
   readonly name: string;
   readonly category: string;
+  readonly costPrice?: number;
   readonly price: number;
   readonly stock: number;
   readonly warrantyMonths: number;

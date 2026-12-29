@@ -43,7 +43,8 @@ function isProduct(value: unknown): value is Product {
     isString(value['id']) &&
     isString(value['sku']) &&
     isString(value['name']) &&
-    isProductCategory(value['category']) &&
+    (value['category'] === '' || isProductCategory(value['category'])) &&
+    (value['costPrice'] === undefined || isNonNegativeNumber(value['costPrice'])) &&
     isNonNegativeNumber(value['price']) &&
     isNonNegativeNumber(value['stock']) &&
     isNonNegativeNumber(value['warrantyMonths']) &&
@@ -133,6 +134,7 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     sku: 'NB-LEN-15',
     name: 'Ноутбук Lenovo IdeaPad Slim 3 15.6"',
     category: 'Ноутбуки',
+    costPrice: 17900,
     price: 21490,
     stock: 4,
     warrantyMonths: 12,
@@ -143,6 +145,7 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     sku: 'SSD-SAM-1TB',
     name: 'SSD Samsung 980 NVMe 1TB',
     category: 'Комплектуючі',
+    costPrice: 3100,
     price: 3890,
     stock: 11,
     warrantyMonths: 36,
@@ -153,6 +156,7 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     sku: 'MON-DEL-24',
     name: 'Монітор Dell S2421HN 23.8" IPS',
     category: 'Монітори',
+    costPrice: 5100,
     price: 6250,
     stock: 3,
     warrantyMonths: 24,
@@ -163,6 +167,7 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     sku: 'RAM-KIN-16',
     name: 'Оперативна памʼять Kingston Fury DDR4 16GB',
     category: 'Комплектуючі',
+    costPrice: 1350,
     price: 1790,
     stock: 14,
     warrantyMonths: 60,
@@ -173,6 +178,7 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     sku: 'MOU-LOG-M185',
     name: 'Миша Logitech M185 Wireless',
     category: 'Периферія',
+    costPrice: 410,
     price: 599,
     stock: 18,
     warrantyMonths: 12,
@@ -183,6 +189,7 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     sku: 'ROU-TPL-AX23',
     name: 'Роутер TP-Link Archer AX23 Wi-Fi 6',
     category: 'Мережеве обладнання',
+    costPrice: 1820,
     price: 2299,
     stock: 2,
     warrantyMonths: 24,
@@ -336,6 +343,23 @@ export class CrmStoreService {
       (product) =>
         product.id !== excludeProductId && product.sku.trim().toLowerCase() === normalized,
     );
+  }
+
+  generateUniqueSku(): string {
+    const existing = new Set(this._products().map((p) => p.sku.trim().toLowerCase()));
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const candidate = String(Math.floor(100000 + Math.random() * 900000));
+      if (!existing.has(candidate)) {
+        return candidate;
+      }
+    }
+    for (let code = 100000; code <= 999999; code++) {
+      const candidate = String(code);
+      if (!existing.has(candidate)) {
+        return candidate;
+      }
+    }
+    return String(Math.floor(100000 + Math.random() * 900000));
   }
 
   addProduct(data: Omit<Product, 'id'>): Product {
@@ -518,7 +542,10 @@ export class CrmStoreService {
       if (raw) {
         const parsed: unknown = JSON.parse(raw);
         if (isPersistedState(parsed)) {
-          return parsed;
+          return {
+            ...parsed,
+            products: parsed.products.map((p) => ({ ...p, costPrice: p.costPrice ?? 0 })),
+          };
         }
       }
     } catch {

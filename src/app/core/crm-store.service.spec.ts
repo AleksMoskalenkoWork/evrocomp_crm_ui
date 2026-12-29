@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { CrmStoreService, nextOrderNumber } from './crm-store.service';
+import { calculateProductMarkup } from './models';
 
 const STORAGE_KEY = 'evrocomp_crm_data_v1';
 
@@ -45,6 +46,7 @@ describe('CrmStoreService', () => {
       sku: 'TEST-1',
       name: 'Тестовий товар',
       category: 'Інше',
+      costPrice: 350,
       price: 500,
       stock: 5,
       warrantyMonths: 12,
@@ -57,6 +59,7 @@ describe('CrmStoreService', () => {
       sku: 'TEST-1',
       name: 'Оновлений товар',
       category: 'Периферія',
+      costPrice: 500,
       price: 750,
       stock: 3,
       warrantyMonths: 24,
@@ -65,10 +68,57 @@ describe('CrmStoreService', () => {
 
     const updated = store.products().find((p) => p.id === created.id);
     expect(updated?.name).toBe('Оновлений товар');
+    expect(updated?.costPrice).toBe(500);
     expect(updated?.price).toBe(750);
 
     store.deleteProduct(created.id);
     expect(store.products().some((p) => p.id === created.id)).toBe(false);
+  });
+
+  it('generates unique 6-digit numeric SKUs', () => {
+    const store = TestBed.inject(CrmStoreService);
+    const generated = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      const sku = store.generateUniqueSku();
+      expect(sku).toMatch(/^\d{6}$/);
+      expect(store.isSkuDuplicate(sku)).toBe(false);
+      generated.add(sku);
+    }
+    expect(generated.size).toBeGreaterThan(15);
+  });
+
+  it('calculates product markup amount and percentage accurately', () => {
+    expect(calculateProductMarkup(1000, 1250)).toEqual({ amount: 250, percent: 25 });
+    expect(calculateProductMarkup(1000, 1000)).toEqual({ amount: 0, percent: 0 });
+    expect(calculateProductMarkup(1000, 800)).toEqual({ amount: -200, percent: -20 });
+    expect(calculateProductMarkup(0, 500)).toEqual({ amount: 500, percent: null });
+    expect(calculateProductMarkup(0, 0)).toEqual({ amount: 0, percent: null });
+  });
+
+  it('loads legacy persisted products without costPrice and allows empty category', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        products: [
+          {
+            id: 'legacy-1',
+            sku: '',
+            name: 'Старий товар',
+            category: '',
+            price: 1200,
+            stock: 2,
+            warrantyMonths: 6,
+            description: '',
+          },
+        ],
+        sales: [],
+        services: [],
+      }),
+    );
+    const store = TestBed.inject(CrmStoreService);
+    expect(store.products().length).toBe(1);
+    expect(store.products()[0].costPrice).toBe(0);
+    expect(store.products()[0].category).toBe('');
   });
 
   it('deducts product stock when creating a sale and archives orders by status', () => {

@@ -30,7 +30,33 @@ test.describe('Catalog management', () => {
     await expect(page.getByText('Показано 6 з 6')).toBeVisible();
   });
 
-  test('validates whitespace, duplicate SKU, and negative numbers', async ({
+  test('allows optional fields and generates a 6-digit SKU', async ({
+    page,
+    loginPage,
+    catalogPage,
+  }) => {
+    await loginPage.signIn();
+
+    const dialog = await catalogPage.openCreateDialog();
+    await expect(dialog.getByRole('button', { name: 'Додати в каталог' })).toBeEnabled();
+
+    await catalogPage.generateSkuButton(dialog).click();
+    const skuValue = await dialog.getByLabel('Артикул (SKU)').inputValue();
+    expect(skuValue).toMatch(/^\d{6}$/);
+
+    // Clear SKU as well to confirm every single field is optional.
+    await dialog.getByLabel('Артикул (SKU)').fill('');
+    await dialog.getByRole('button', { name: 'Додати в каталог' }).click();
+
+    await expect(dialog).toBeHidden();
+    const createdRow = catalogPage.row(/Без назви/);
+    await expect(createdRow).toBeVisible();
+    await expect(createdRow).toContainText('0 шт.');
+    await expect(createdRow).toContainText('0 грн');
+    await expect(page.getByText('Товар «Без назви» додано до каталогу')).toBeVisible();
+  });
+
+  test('validates duplicate SKU and negative numbers', async ({
     page,
     loginPage,
     catalogPage,
@@ -39,17 +65,15 @@ test.describe('Catalog management', () => {
 
     const dialog = await catalogPage.openCreateDialog();
     await catalogPage.fillProductDialog(dialog, {
-      name: '   ',
-      sku: '   ',
+      costPrice: '-50',
       price: '-100',
       stock: '-1',
       warrantyMonths: '-6',
     });
     await dialog.getByLabel('Короткий опис / характеристики').click();
 
-    await expect(dialog.getByText('Вкажіть назву товару')).toBeVisible();
-    await expect(dialog.getByText('Вкажіть артикул')).toBeVisible();
-    await expect(dialog.getByText('Ціна не може бути відʼємною')).toBeVisible();
+    await expect(dialog.getByText('Вхідна ціна не може бути відʼємною')).toBeVisible();
+    await expect(dialog.getByText('Ціна продажу не може бути відʼємною')).toBeVisible();
     await expect(dialog.getByText('Кількість не може бути відʼємною')).toBeVisible();
     await expect(dialog.getByText('Гарантія не може бути відʼємною')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Додати в каталог' })).toBeDisabled();
@@ -58,6 +82,7 @@ test.describe('Catalog management', () => {
     await catalogPage.fillProductDialog(dialog, {
       name: 'Новий ноутбук',
       sku: '  nb-len-15  ',
+      costPrice: '800',
       price: '1000',
       stock: '1',
       warrantyMonths: '12',
@@ -80,6 +105,7 @@ test.describe('Catalog management', () => {
       name: 'Клавіатура Keychron K2',
       sku: 'KEY-K2-PRO',
       category: 'Периферія',
+      costPrice: '3000',
       price: '4200',
       stock: '7',
       warrantyMonths: '12',
@@ -88,7 +114,13 @@ test.describe('Catalog management', () => {
     await dialog.getByRole('button', { name: 'Додати в каталог' }).click();
 
     await expect(dialog).toBeHidden();
-    await expect(catalogPage.row(/Клавіатура Keychron K2/)).toBeVisible();
+    const createdRow = catalogPage.row(/Клавіатура Keychron K2/);
+    await expect(createdRow).toBeVisible();
+    await expect(createdRow).toContainText('7 шт.');
+    await expect(createdRow).toContainText(/3[,\s]000 грн/);
+    await expect(createdRow).toContainText(/4[,\s]200 грн/);
+    await expect(createdRow).toContainText(/\+1[,\s]200 грн/);
+    await expect(createdRow).toContainText('+40%');
     await expect(page.getByText('Товар «Клавіатура Keychron K2» додано до каталогу')).toBeVisible();
 
     await page.reload();

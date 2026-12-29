@@ -50,10 +50,17 @@ describe('App UI smoke tests', () => {
     const element = getElement(fixture.nativeElement);
 
     const heading = element.querySelector('h1');
+    const headers = Array.from(element.querySelectorAll('thead th')).map((th) =>
+      th.textContent?.trim(),
+    );
     const rows = element.querySelectorAll('tbody tr');
     const iconButtons = element.querySelectorAll('button[aria-label]');
 
     expect(heading?.textContent).toContain('Каталог товарів');
+    expect(headers).toContain('Доступно');
+    expect(headers).toContain('Собівартість');
+    expect(headers).toContain('Ціна продажу');
+    expect(headers).toContain('Націнка');
     expect(rows.length).toBeGreaterThan(0);
     expect(iconButtons.length).toBeGreaterThan(0);
   });

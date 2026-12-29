@@ -172,7 +172,7 @@ import { nonBlankValidator } from '../../core/validators';
                     [value]="product.id"
                     [disabled]="getRemainingStock(product) <= 0"
                   >
-                    {{ product.name }} — {{ product.price | number: '1.0-0' }} грн
+                    {{ product.name || product.sku || 'Без назви' }} — {{ product.price | number: '1.0-0' }} грн
                     @if (getRemainingStock(product) > 0) {
                       (доступно: {{ getRemainingStock(product) }})
                     } @else {
@@ -454,7 +454,7 @@ export class SaleDialogComponent {
         ...items,
         {
           productId: product.id,
-          productName: product.name,
+          productName: product.name || product.sku || 'Без назви',
           sku: product.sku,
           qty,
           price: product.price,
