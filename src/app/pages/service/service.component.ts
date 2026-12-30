@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -9,6 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
 import {
   ACTIVE_SERVICE_STATUSES,
@@ -26,6 +28,7 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
     DecimalPipe,
     MatButtonModule,
     MatCardModule,
+    MatChipsModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
@@ -41,10 +44,12 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
           <h1 class="page-title">Сервіс</h1>
           <p class="page-subtitle">Облік ремонтів, діагностики, статусів та друк квитанцій A5</p>
         </div>
-        <button mat-flat-button type="button" (click)="openCreateModal()">
-          <mat-icon aria-hidden="true">add</mat-icon>
-          Прийняти в ремонт
-        </button>
+        @if (canCreate()) {
+          <button mat-flat-button type="button" (click)="openCreateModal()">
+            <mat-icon aria-hidden="true">add</mat-icon>
+            Прийняти в ремонт
+          </button>
+        }
       </div>
 
       <div class="stats-grid">
@@ -163,71 +168,87 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
             <ng-container matColumnDef="status">
               <th mat-header-cell *matHeaderCellDef>Статус</th>
               <td mat-cell *matCellDef="let srv">
-                <mat-form-field class="compact-table-field" subscriptSizing="dynamic">
-                  <mat-select
-                    [aria-label]="'Статус заявки ' + srv.number"
-                    [value]="srv.status"
-                    (valueChange)="changeStatus(srv.id, $event)"
-                  >
-                    @for (st of statuses; track st) {
-                      <mat-option [value]="st">{{ st }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
+                @if (canEdit()) {
+                  <mat-form-field class="compact-table-field" subscriptSizing="dynamic">
+                    <mat-select
+                      [aria-label]="'Статус заявки ' + srv.number"
+                      [value]="srv.status"
+                      (valueChange)="changeStatus(srv.id, $event)"
+                    >
+                      @for (st of statuses; track st) {
+                        <mat-option [value]="st">{{ st }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                } @else {
+                  <mat-chip-set aria-label="Статус заявки">
+                    <mat-chip highlighted class="chip-neutral">{{ srv.status }}</mat-chip>
+                  </mat-chip-set>
+                }
               </td>
             </ng-container>
 
             <ng-container matColumnDef="actions">
               <th mat-header-cell *matHeaderCellDef class="text-right">Дії</th>
               <td mat-cell *matCellDef="let srv" class="actions-cell">
-                <button
-                  mat-icon-button
-                  type="button"
-                  matTooltip="Друк A5"
-                  [attr.aria-label]="'Друк квитанції ' + srv.number"
-                  (click)="openPrint(srv)"
-                >
-                  <mat-icon aria-hidden="true">print</mat-icon>
-                </button>
-                <button
-                  mat-icon-button
-                  type="button"
-                  matTooltip="Редагувати"
-                  [attr.aria-label]="'Редагувати заявку ' + srv.number"
-                  (click)="openEditModal(srv)"
-                >
-                  <mat-icon aria-hidden="true">edit</mat-icon>
-                </button>
-                <button
-                  mat-icon-button
-                  type="button"
-                  matTooltip="В архів"
-                  [attr.aria-label]="'Архівувати заявку ' + srv.number"
-                  (click)="archiveOrder(srv)"
-                >
-                  <mat-icon aria-hidden="true">archive</mat-icon>
-                </button>
+                @if (canPrint()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Друк A5"
+                    [attr.aria-label]="'Друк квитанції ' + srv.number"
+                    (click)="openPrint(srv)"
+                  >
+                    <mat-icon aria-hidden="true">print</mat-icon>
+                  </button>
+                }
+                @if (canEdit()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Редагувати"
+                    [attr.aria-label]="'Редагувати заявку ' + srv.number"
+                    (click)="openEditModal(srv)"
+                  >
+                    <mat-icon aria-hidden="true">edit</mat-icon>
+                  </button>
+                }
+                @if (canArchive()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="В архів"
+                    [attr.aria-label]="'Архівувати заявку ' + srv.number"
+                    (click)="archiveOrder(srv)"
+                  >
+                    <mat-icon aria-hidden="true">archive</mat-icon>
+                  </button>
+                }
               </td>
             </ng-container>
 
-            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+            <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns()"></tr>
 
             <tr *matNoDataRow>
-              <td class="empty-state" [attr.colspan]="displayedColumns.length">
+              <td class="empty-state" [attr.colspan]="displayedColumns().length">
                 <div class="empty-state-content">
                   <mat-icon class="empty-state-icon" aria-hidden="true">build</mat-icon>
-                  @if (hasActiveFilters()) {
+                  @if (loading()) {
+                    <span>Завантаження сервісних заявок...</span>
+                  } @else if (hasActiveFilters()) {
                     <span>Активних сервісних заявок за вашим запитом не знайдено.</span>
                     <button mat-stroked-button type="button" (click)="resetFilters()">
                       Скинути фільтри
                     </button>
                   } @else {
                     <span>Активних сервісних заявок ще немає.</span>
-                    <button mat-flat-button type="button" (click)="openCreateModal()">
-                      <mat-icon aria-hidden="true">add</mat-icon>
-                      Прийняти в ремонт
-                    </button>
+                    @if (canCreate()) {
+                      <button mat-flat-button type="button" (click)="openCreateModal()">
+                        <mat-icon aria-hidden="true">add</mat-icon>
+                        Прийняти в ремонт
+                      </button>
+                    }
                   }
                 </div>
               </td>
@@ -239,20 +260,26 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
   `,
 })
 export class ServiceComponent {
+  private readonly auth = inject(AuthService);
   private readonly store = inject(CrmStoreService);
   private readonly dialog = inject(MatDialog);
   private readonly notifications = inject(NotificationService);
 
   protected readonly statuses = ACTIVE_SERVICE_STATUSES;
-  protected readonly displayedColumns: readonly string[] = [
-    'number',
-    'customer',
-    'device',
-    'issue',
-    'cost',
-    'status',
-    'actions',
-  ];
+  protected readonly loading = this.store.loading;
+
+  protected readonly canCreate = computed(() => this.auth.hasPermission('service.create'));
+  protected readonly canEdit = computed(() => this.auth.hasPermission('service.edit'));
+  protected readonly canArchive = computed(() => this.auth.hasPermission('service.archive'));
+  protected readonly canPrint = computed(() => this.auth.hasPermission('service.print'));
+
+  protected readonly displayedColumns = computed<readonly string[]>(() => {
+    const cols = ['number', 'customer', 'device', 'issue', 'cost', 'status'];
+    if (this.canPrint() || this.canEdit() || this.canArchive()) {
+      cols.push('actions');
+    }
+    return cols;
+  });
 
   protected readonly activeServices = this.store.activeServices;
   protected readonly searchQuery = signal('');
@@ -302,7 +329,9 @@ export class ServiceComponent {
     ref.afterClosed().subscribe((result) => {
       if (result?.action === 'created') {
         this.notifications.notify(`Заявку ${result.order.number} створено`);
-        this.openPrint(result.order);
+        if (this.canPrint()) {
+          this.openPrint(result.order);
+        }
       }
     });
   }
@@ -324,19 +353,31 @@ export class ServiceComponent {
     });
   }
 
-  protected changeStatus(id: string, status: ServiceStatus): void {
-    this.store.updateServiceStatus(id, status);
-    this.notifications.notify(`Статус заявки змінено на «${status}»`);
+  protected async changeStatus(id: string, status: ServiceStatus): Promise<void> {
+    try {
+      await this.store.updateServiceStatus(id, status);
+      this.notifications.notify(`Статус заявки змінено на «${status}»`);
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося змінити статус заявки',
+      );
+    }
   }
 
-  protected archiveOrder(srv: ServiceOrder): void {
-    this.store.archiveService(srv.id);
-    this.notifications.notifyWithUndo(
-      `Заявку ${srv.number} перенесено в архів`,
-      () => {
-        this.store.restoreService(srv.id);
-      },
-    );
+  protected async archiveOrder(srv: ServiceOrder): Promise<void> {
+    try {
+      await this.store.archiveService(srv.id);
+      this.notifications.notifyWithUndo(
+        `Заявку ${srv.number} перенесено в архів`,
+        () => {
+          void this.store.restoreService(srv.id);
+        },
+      );
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося архівувати заявку',
+      );
+    }
   }
 
   protected openPrint(order: ServiceOrder): void {

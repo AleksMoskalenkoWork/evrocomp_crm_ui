@@ -5,6 +5,8 @@ export class ShellPage {
   readonly salesLink: Locator;
   readonly serviceLink: Locator;
   readonly archiveLink: Locator;
+  readonly adminLink: Locator;
+  readonly accountLink: Locator;
   readonly logoutButton: Locator;
   readonly mobileMenuButton: Locator;
 
@@ -13,6 +15,8 @@ export class ShellPage {
     this.salesLink = page.getByRole('link', { name: /Продажі/ });
     this.serviceLink = page.getByRole('link', { name: /Сервіс/ });
     this.archiveLink = page.getByRole('link', { name: /Архів замовлень/ });
+    this.adminLink = page.getByRole('link', { name: /Панель адміністратора/ });
+    this.accountLink = page.getByRole('link', { name: /Мій акаунт/ });
     this.logoutButton = page.getByRole('button', { name: 'Вийти' });
     this.mobileMenuButton = page.getByRole('button', { name: 'Відкрити меню навігації' });
   }
@@ -39,6 +43,18 @@ export class ShellPage {
     await this.archiveLink.click();
     await expect(this.page).toHaveURL(/\/crm\/archive$/);
     await expect(this.page.getByRole('heading', { name: 'Архів замовлень' })).toBeVisible();
+  }
+
+  async openAdmin(): Promise<void> {
+    await this.adminLink.click();
+    await expect(this.page).toHaveURL(/\/crm\/admin$/);
+    await expect(this.page.getByRole('heading', { name: 'Панель адміністратора' })).toBeVisible();
+  }
+
+  async openAccount(): Promise<void> {
+    await this.accountLink.click();
+    await expect(this.page).toHaveURL(/\/crm\/account$/);
+    await expect(this.page.getByRole('heading', { name: 'Керування акаунтом' })).toBeVisible();
   }
 
   async logout(): Promise<void> {

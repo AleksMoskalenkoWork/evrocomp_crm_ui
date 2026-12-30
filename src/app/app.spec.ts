@@ -1,6 +1,10 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 import { App } from './app';
+import { AuthService } from './core/auth.service';
+import { CrmStoreService } from './core/crm-store.service';
 import { CatalogComponent } from './pages/catalog/catalog.component';
 import { LoginComponent } from './pages/login/login.component';
 
@@ -13,15 +17,38 @@ function getElement(nativeElement: unknown): HTMLElement {
 
 describe('App UI smoke tests', () => {
   beforeEach(async () => {
-    localStorage.clear();
+    const authStub = {
+      isAuthenticated: () => true,
+      hasPermission: () => true,
+      firstAllowedRoute: () => '/crm/catalog',
+      waitUntilInitialized: vi.fn(async () => undefined),
+      login: vi.fn(async () => ({ ok: true })),
+    };
+    const storeStub = {
+      products: signal([
+        {
+          id: 'p-1',
+          sku: '482910',
+          name: 'SSD Samsung 980',
+          category: 'Комплектуючі' as const,
+          costPrice: 3100,
+          price: 3890,
+          stock: 11,
+          warrantyMonths: 36,
+          description: 'NVMe',
+        },
+      ]),
+      loading: signal(false),
+    };
+
     await TestBed.configureTestingModule({
       imports: [App, LoginComponent, CatalogComponent],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: authStub },
+        { provide: CrmStoreService, useValue: storeStub },
+      ],
     }).compileComponents();
-  });
-
-  afterEach(() => {
-    localStorage.clear();
   });
 
   it('creates the root App component', () => {
@@ -30,21 +57,22 @@ describe('App UI smoke tests', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('renders LoginComponent with accessible heading, fields, and submit button', () => {
+  it('renders LoginComponent with required Email, Password fields, and disabled submit when empty', () => {
     const fixture = TestBed.createComponent(LoginComponent);
     fixture.detectChanges();
     const element = getElement(fixture.nativeElement);
 
     const heading = element.querySelector('h1');
-    const submitBtn = element.querySelector('button[type="submit"]');
+    const submitBtn = element.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     const inputs = element.querySelectorAll('input');
 
     expect(heading?.textContent).toContain('Вас вітає');
     expect(inputs.length).toBe(2);
     expect(submitBtn?.textContent).toContain('Вхід');
+    expect(submitBtn?.disabled).toBe(true);
   });
 
-  it('renders CatalogComponent with Material table, stats, and action buttons', () => {
+  it('renders CatalogComponent with Material table, stats, markup columns, and action buttons', () => {
     const fixture = TestBed.createComponent(CatalogComponent);
     fixture.detectChanges();
     const element = getElement(fixture.nativeElement);
@@ -61,7 +89,7 @@ describe('App UI smoke tests', () => {
     expect(headers).toContain('Собівартість');
     expect(headers).toContain('Ціна продажу');
     expect(headers).toContain('Націнка');
-    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBe(1);
     expect(iconButtons.length).toBeGreaterThan(0);
   });
 });

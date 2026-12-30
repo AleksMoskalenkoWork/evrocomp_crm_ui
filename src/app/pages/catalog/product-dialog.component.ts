@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import {
   AbstractControl,
   FormBuilder,
@@ -20,8 +20,10 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models';
+import { NotificationService } from '../../core/notification.service';
 
 @Component({
   selector: 'app-product-dialog',
@@ -87,9 +89,15 @@ import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models'
                 <mat-error>Товар із таким артикулом уже існує</mat-error>
               }
             </mat-form-field>
-            <button mat-button type="button" class="generate-sku-btn" (click)="generateSku()">
+            <button
+              mat-button
+              type="button"
+              class="generate-sku-btn"
+              [disabled]="generatingSku()"
+              (click)="generateSku()"
+            >
               <mat-icon aria-hidden="true">autorenew</mat-icon>
-              Згенерувати артикул
+              {{ generatingSku() ? 'Перевірка в БД...' : 'Згенерувати артикул' }}
             </button>
           </div>
 
@@ -103,20 +111,22 @@ import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models'
             </mat-select>
           </mat-form-field>
 
-          <mat-form-field>
-            <mat-label>Вхідна ціна (грн)</mat-label>
-            <input
-              matInput
-              type="number"
-              min="0"
-              step="0.01"
-              formControlName="costPrice"
-              placeholder="0"
-            >
-            @if (productForm.controls.costPrice.hasError('min')) {
-              <mat-error>Вхідна ціна не може бути відʼємною</mat-error>
-            }
-          </mat-form-field>
+          @if (canViewCost()) {
+            <mat-form-field>
+              <mat-label>Вхідна ціна (грн)</mat-label>
+              <input
+                matInput
+                type="number"
+                min="0"
+                step="0.01"
+                formControlName="costPrice"
+                placeholder="0"
+              >
+              @if (productForm.controls.costPrice.hasError('min')) {
+                <mat-error>Вхідна ціна не може бути відʼємною</mat-error>
+              }
+            </mat-form-field>
+          }
 
           <mat-form-field>
             <mat-label>Ціна продажу (грн)</mat-label>
@@ -177,7 +187,11 @@ import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models'
 
       <mat-dialog-actions align="end">
         <button mat-stroked-button type="button" mat-dialog-close>Скасувати</button>
-        <button mat-flat-button type="submit" [disabled]="productForm.invalid">
+        <button
+          mat-flat-button
+          type="submit"
+          [disabled]="productForm.invalid || generatingSku() || checkingSku()"
+        >
           {{ data ? 'Зберегти зміни' : 'Додати в каталог' }}
         </button>
       </mat-dialog-actions>
@@ -185,12 +199,17 @@ import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models'
   `,
 })
 export class ProductDialogComponent {
+  private readonly auth = inject(AuthService);
   private readonly store = inject(CrmStoreService);
+  private readonly notifications = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<ProductDialogComponent, Omit<Product, 'id'>>);
   protected readonly data = inject<Product | null>(MAT_DIALOG_DATA);
 
   protected readonly categories = PRODUCT_CATEGORIES;
+  protected readonly canViewCost = computed(() => this.auth.hasPermission('catalog.view_cost'));
+  protected readonly generatingSku = signal(false);
+  protected readonly checkingSku = signal(false);
 
   private readonly duplicateSkuValidator: ValidatorFn = (
     control: AbstractControl,
@@ -217,29 +236,65 @@ export class ProductDialogComponent {
     description: this.fb.nonNullable.control(this.data?.description ?? ''),
   });
 
-  protected generateSku(): void {
-    const current = this.productForm.controls.sku.value.trim();
-    let generated = this.store.generateUniqueSku();
-    for (let attempt = 0; attempt < 10 && generated === current; attempt++) {
-      generated = this.store.generateUniqueSku();
+  protected async generateSku(): Promise<void> {
+    if (this.generatingSku()) {
+      return;
     }
-    this.productForm.controls.sku.setValue(generated);
-    this.productForm.controls.sku.markAsDirty();
-    this.productForm.controls.sku.markAsTouched();
+    this.generatingSku.set(true);
+    try {
+      const current = this.productForm.controls.sku.value.trim();
+      let generated = await this.store.generateUniqueSku();
+      for (let attempt = 0; attempt < 5 && generated === current; attempt++) {
+        generated = await this.store.generateUniqueSku();
+      }
+      this.productForm.controls.sku.setValue(generated);
+      this.productForm.controls.sku.markAsDirty();
+      this.productForm.controls.sku.markAsTouched();
+      this.productForm.controls.sku.updateValueAndValidity();
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося згенерувати артикул',
+      );
+    } finally {
+      this.generatingSku.set(false);
+    }
   }
 
-  protected save(): void {
-    if (this.productForm.invalid) {
+  protected async save(): Promise<void> {
+    if (this.productForm.invalid || this.checkingSku()) {
       this.productForm.markAllAsTouched();
       return;
     }
 
     const value = this.productForm.getRawValue();
+    const sku = value.sku.trim();
+
+    if (sku) {
+      this.checkingSku.set(true);
+      try {
+        const isDuplicate = await this.store.checkSkuDuplicateInDb(sku, this.data?.id);
+        if (isDuplicate) {
+          this.productForm.controls.sku.setErrors({ duplicateSku: true });
+          this.productForm.controls.sku.markAsTouched();
+          return;
+        }
+      } catch (err) {
+        this.notifications.notify(
+          err instanceof Error ? err.message : 'Не вдалося перевірити унікальність артикула',
+        );
+        return;
+      } finally {
+        this.checkingSku.set(false);
+      }
+    }
+
     this.dialogRef.close({
-      sku: value.sku.trim(),
+      sku,
       name: value.name.trim(),
       category: value.category,
-      costPrice: Math.max(0, Number(value.costPrice) || 0),
+      costPrice: this.canViewCost()
+        ? Math.max(0, Number(value.costPrice) || 0)
+        : (this.data?.costPrice ?? 0),
       price: Math.max(0, Number(value.price) || 0),
       stock: Math.max(0, Math.floor(Number(value.stock) || 0)),
       warrantyMonths: Math.max(0, Math.floor(Number(value.warrantyMonths) || 0)),

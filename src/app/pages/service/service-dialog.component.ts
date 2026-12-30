@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import {
@@ -20,6 +20,7 @@ import {
   DeviceType,
   ServiceOrder,
 } from '../../core/models';
+import { NotificationService } from '../../core/notification.service';
 import { nonBlankValidator } from '../../core/validators';
 
 export interface ServiceDialogResult {
@@ -165,8 +166,8 @@ export interface ServiceDialogResult {
 
       <mat-dialog-actions align="end">
         <button mat-stroked-button type="button" mat-dialog-close>Скасувати</button>
-        <button mat-flat-button type="submit" [disabled]="serviceForm.invalid">
-          {{ data ? 'Зберегти зміни' : 'Створити заявку' }}
+        <button mat-flat-button type="submit" [disabled]="serviceForm.invalid || saving()">
+          {{ saving() ? 'Збереження...' : data ? 'Зберегти зміни' : 'Створити заявку' }}
         </button>
       </mat-dialog-actions>
     </form>
@@ -174,11 +175,14 @@ export interface ServiceDialogResult {
 })
 export class ServiceDialogComponent {
   private readonly store = inject(CrmStoreService);
+  private readonly notifications = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(
     MatDialogRef<ServiceDialogComponent, ServiceDialogResult | null>,
   );
   protected readonly data = inject<ServiceOrder | null>(MAT_DIALOG_DATA);
+
+  protected readonly saving = signal(false);
 
   protected readonly statuses = ACTIVE_SERVICE_STATUSES;
   protected readonly deviceTypes = DEVICE_TYPES;
@@ -203,34 +207,42 @@ export class ServiceDialogComponent {
     technician: [this.data?.technician ?? ''],
   });
 
-  protected save(): void {
-    if (this.serviceForm.invalid) {
+  protected async save(): Promise<void> {
+    if (this.serviceForm.invalid || this.saving()) {
       this.serviceForm.markAllAsTouched();
       return;
     }
 
-    const value = this.serviceForm.getRawValue();
-    const payload = {
-      customerName: value.customerName.trim(),
-      customerPhone: value.customerPhone.trim(),
-      deviceType: value.deviceType,
-      deviceModel: value.deviceModel.trim(),
-      serialNumber: value.serialNumber.trim(),
-      issueDescription: value.issueDescription.trim(),
-      diagnostics: value.diagnostics.trim(),
-      workDone: value.workDone.trim(),
-      estimatedCost: Math.max(0, Number(value.estimatedCost) || 0),
-      status: value.status,
-      technician: value.technician.trim(),
-    };
+    this.saving.set(true);
+    try {
+      const value = this.serviceForm.getRawValue();
+      const payload = {
+        customerName: value.customerName.trim(),
+        customerPhone: value.customerPhone.trim(),
+        deviceType: value.deviceType,
+        deviceModel: value.deviceModel.trim(),
+        serialNumber: value.serialNumber.trim(),
+        issueDescription: value.issueDescription.trim(),
+        diagnostics: value.diagnostics.trim(),
+        workDone: value.workDone.trim(),
+        estimatedCost: Math.max(0, Number(value.estimatedCost) || 0),
+        status: value.status,
+        technician: value.technician.trim(),
+      };
 
-    if (this.data) {
-      this.store.updateService(this.data.id, payload);
-      const updated = this.store.services().find((s) => s.id === this.data?.id);
-      this.dialogRef.close(updated ? { action: 'updated', order: updated } : null);
-    } else {
-      const created = this.store.addService(payload);
-      this.dialogRef.close({ action: 'created', order: created });
+      if (this.data) {
+        const updated = await this.store.updateService(this.data.id, payload);
+        this.dialogRef.close({ action: 'updated', order: updated });
+      } else {
+        const created = await this.store.addService(payload);
+        this.dialogRef.close({ action: 'created', order: created });
+      }
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося зберегти сервісну заявку',
+      );
+    } finally {
+      this.saving.set(false);
     }
   }
 }

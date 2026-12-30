@@ -10,6 +10,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { firstValueFrom } from 'rxjs';
+import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
 import {
   PRODUCT_CATEGORIES,
@@ -59,10 +61,12 @@ import { ProductDialogComponent } from './product-dialog.component';
           <h1 class="page-title">Каталог товарів</h1>
           <p class="page-subtitle">Управління номенклатурою, цінами, залишками та гарантією</p>
         </div>
-        <button mat-flat-button type="button" (click)="openCreateModal()">
-          <mat-icon aria-hidden="true">add</mat-icon>
-          Додати товар
-        </button>
+        @if (canCreate()) {
+          <button mat-flat-button type="button" (click)="openCreateModal()">
+            <mat-icon aria-hidden="true">add</mat-icon>
+            Додати товар
+          </button>
+        }
       </div>
 
       <div class="stats-grid">
@@ -230,45 +234,53 @@ import { ProductDialogComponent } from './product-dialog.component';
             <ng-container matColumnDef="actions">
               <th mat-header-cell *matHeaderCellDef class="text-right">Дії</th>
               <td mat-cell *matCellDef="let product" class="actions-cell">
-                <button
-                  mat-icon-button
-                  type="button"
-                  matTooltip="Редагувати"
-                  [attr.aria-label]="'Редагувати ' + productLabel(product)"
-                  (click)="openEditModal(product)"
-                >
-                  <mat-icon aria-hidden="true">edit</mat-icon>
-                </button>
-                <button
-                  mat-icon-button
-                  type="button"
-                  matTooltip="Видалити"
-                  [attr.aria-label]="'Видалити ' + productLabel(product)"
-                  (click)="removeProduct(product)"
-                >
-                  <mat-icon aria-hidden="true">delete</mat-icon>
-                </button>
+                @if (canEdit()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Редагувати"
+                    [attr.aria-label]="'Редагувати ' + productLabel(product)"
+                    (click)="openEditModal(product)"
+                  >
+                    <mat-icon aria-hidden="true">edit</mat-icon>
+                  </button>
+                }
+                @if (canDelete()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Видалити"
+                    [attr.aria-label]="'Видалити ' + productLabel(product)"
+                    (click)="removeProduct(product)"
+                  >
+                    <mat-icon aria-hidden="true">delete</mat-icon>
+                  </button>
+                }
               </td>
             </ng-container>
 
-            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+            <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns()"></tr>
 
             <tr *matNoDataRow>
-              <td class="empty-state" [attr.colspan]="displayedColumns.length">
+              <td class="empty-state" [attr.colspan]="displayedColumns().length">
                 <div class="empty-state-content">
                   <mat-icon class="empty-state-icon" aria-hidden="true">inventory_2</mat-icon>
-                  @if (hasActiveFilters()) {
+                  @if (loading()) {
+                    <span>Завантаження каталогу...</span>
+                  } @else if (hasActiveFilters()) {
                     <span>Товарів за вашим запитом не знайдено.</span>
                     <button mat-stroked-button type="button" (click)="resetFilters()">
                       Скинути фільтри
                     </button>
                   } @else {
                     <span>У каталозі ще немає товарів.</span>
-                    <button mat-flat-button type="button" (click)="openCreateModal()">
-                      <mat-icon aria-hidden="true">add</mat-icon>
-                      Додати товар
-                    </button>
+                    @if (canCreate()) {
+                      <button mat-flat-button type="button" (click)="openCreateModal()">
+                        <mat-icon aria-hidden="true">add</mat-icon>
+                        Додати товар
+                      </button>
+                    }
                   }
                 </div>
               </td>
@@ -280,22 +292,34 @@ import { ProductDialogComponent } from './product-dialog.component';
   `,
 })
 export class CatalogComponent {
+  private readonly auth = inject(AuthService);
   private readonly store = inject(CrmStoreService);
   private readonly dialog = inject(MatDialog);
   private readonly notifications = inject(NotificationService);
 
   protected readonly categories = PRODUCT_CATEGORIES;
-  protected readonly displayedColumns: readonly string[] = [
-    'sku',
-    'name',
-    'category',
-    'stock',
-    'costPrice',
-    'price',
-    'markup',
-    'warranty',
-    'actions',
-  ];
+  protected readonly loading = this.store.loading;
+
+  protected readonly canCreate = computed(() => this.auth.hasPermission('catalog.create'));
+  protected readonly canEdit = computed(() => this.auth.hasPermission('catalog.edit'));
+  protected readonly canDelete = computed(() => this.auth.hasPermission('catalog.delete'));
+  protected readonly canViewCost = computed(() => this.auth.hasPermission('catalog.view_cost'));
+
+  protected readonly displayedColumns = computed<readonly string[]>(() => {
+    const cols = ['sku', 'name', 'category', 'stock'];
+    if (this.canViewCost()) {
+      cols.push('costPrice');
+    }
+    cols.push('price');
+    if (this.canViewCost()) {
+      cols.push('markup');
+    }
+    cols.push('warranty');
+    if (this.canEdit() || this.canDelete()) {
+      cols.push('actions');
+    }
+    return cols;
+  });
 
   protected readonly searchQuery = signal('');
   protected readonly selectedCategory = signal('');
@@ -338,7 +362,7 @@ export class CatalogComponent {
     this.selectedCategory.set('');
   }
 
-  protected openCreateModal(): void {
+  protected async openCreateModal(): Promise<void> {
     const ref = this.dialog.open<ProductDialogComponent, Product | null, Omit<Product, 'id'>>(
       ProductDialogComponent,
       {
@@ -347,15 +371,21 @@ export class CatalogComponent {
         maxWidth: '95vw',
       },
     );
-    ref.afterClosed().subscribe((result) => {
-      if (result) {
-        const created = this.store.addProduct(result);
-        this.notifications.notify(`Товар «${this.productLabel(created)}» додано до каталогу`);
-      }
-    });
+    const result = await firstValueFrom(ref.afterClosed());
+    if (!result) {
+      return;
+    }
+    try {
+      const created = await this.store.addProduct(result);
+      this.notifications.notify(`Товар «${this.productLabel(created)}» додано до каталогу`);
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося додати товар',
+      );
+    }
   }
 
-  protected openEditModal(product: Product): void {
+  protected async openEditModal(product: Product): Promise<void> {
     const ref = this.dialog.open<ProductDialogComponent, Product | null, Omit<Product, 'id'>>(
       ProductDialogComponent,
       {
@@ -364,15 +394,21 @@ export class CatalogComponent {
         maxWidth: '95vw',
       },
     );
-    ref.afterClosed().subscribe((result) => {
-      if (result) {
-        this.store.updateProduct(product.id, result);
-        this.notifications.notify(`Товар «${this.productLabel(result)}» оновлено`);
-      }
-    });
+    const result = await firstValueFrom(ref.afterClosed());
+    if (!result) {
+      return;
+    }
+    try {
+      await this.store.updateProduct(product.id, result);
+      this.notifications.notify(`Товар «${this.productLabel(result)}» оновлено`);
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося оновити товар',
+      );
+    }
   }
 
-  protected removeProduct(product: Product): void {
+  protected async removeProduct(product: Product): Promise<void> {
     const label = this.productLabel(product);
     const stockNote =
       product.stock > 0 ? ` На складі обліковується ${product.stock} шт.` : '';
@@ -389,11 +425,17 @@ export class CatalogComponent {
         maxWidth: '95vw',
       },
     );
-    ref.afterClosed().subscribe((confirmed) => {
-      if (confirmed) {
-        this.store.deleteProduct(product.id);
-        this.notifications.notify(`Товар «${label}» видалено`);
-      }
-    });
+    const confirmed = await firstValueFrom(ref.afterClosed());
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await this.store.deleteProduct(product.id);
+      this.notifications.notify(`Товар «${label}» видалено`);
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося видалити товар',
+      );
+    }
   }
 }

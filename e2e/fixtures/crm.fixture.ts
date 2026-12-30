@@ -1,6 +1,10 @@
 import { test as base, expect } from '@playwright/test';
 import { expectNoA11yViolations } from '../helpers/a11y';
-import { SeedCrmState, seedCrmState } from '../helpers/test-data';
+import {
+  MockSupabaseController,
+  SeedCrmState,
+  installSupabaseMock,
+} from '../helpers/test-data';
 import { ArchivePage } from '../pages/archive.page';
 import { CatalogPage } from '../pages/catalog.page';
 import { LoginPage } from '../pages/login.page';
@@ -9,6 +13,7 @@ import { ServicePage } from '../pages/service.page';
 import { ShellPage } from '../pages/shell.page';
 
 interface CrmFixtures {
+  readonly mockDb: MockSupabaseController;
   readonly loginPage: LoginPage;
   readonly shellPage: ShellPage;
   readonly catalogPage: CatalogPage;
@@ -20,6 +25,13 @@ interface CrmFixtures {
 }
 
 export const test = base.extend<CrmFixtures>({
+  mockDb: [
+    async ({ page }, use) => {
+      const controller = await installSupabaseMock(page);
+      await use(controller);
+    },
+    { auto: true },
+  ],
   loginPage: async ({ page }, use) => {
     await use(new LoginPage(page));
   },
@@ -43,9 +55,9 @@ export const test = base.extend<CrmFixtures>({
       await expectNoA11yViolations(page);
     });
   },
-  seedCrmData: async ({ page }, use) => {
+  seedCrmData: async ({ mockDb }, use) => {
     await use(async (state: SeedCrmState) => {
-      await seedCrmState(page, state);
+      mockDb.resetData(state);
     });
   },
 });

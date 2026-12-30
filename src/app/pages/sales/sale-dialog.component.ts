@@ -32,6 +32,7 @@ import {
   SaleItem,
   SaleOrder,
 } from '../../core/models';
+import { NotificationService } from '../../core/notification.service';
 
 @Component({
   selector: 'app-sale-dialog',
@@ -321,9 +322,9 @@ import {
         <button
           mat-flat-button
           type="submit"
-          [disabled]="saleForm.invalid || cartItems().length === 0"
+          [disabled]="saleForm.invalid || cartItems().length === 0 || saving()"
         >
-          Оформити продаж
+          {{ saving() ? 'Оформлення...' : 'Оформити продаж' }}
         </button>
       </mat-dialog-actions>
     </form>
@@ -331,8 +332,11 @@ import {
 })
 export class SaleDialogComponent {
   private readonly store = inject(CrmStoreService);
+  private readonly notifications = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<SaleDialogComponent, SaleOrder | null>);
+
+  protected readonly saving = signal(false);
 
   protected readonly paymentMethods = PAYMENT_METHODS;
   protected readonly products = this.store.products;
@@ -498,25 +502,34 @@ export class SaleDialogComponent {
     }
   }
 
-  protected createSale(): void {
-    if (this.saleForm.invalid || this.cartItems().length === 0) {
+  protected async createSale(): Promise<void> {
+    if (this.saleForm.invalid || this.cartItems().length === 0 || this.saving()) {
       this.saleForm.markAllAsTouched();
       return;
     }
 
-    const value = this.saleForm.getRawValue();
-    const discount = Math.max(0, Number(value.discount) || 0);
-    const created = this.store.addSale({
-      customerName: value.customerName.trim(),
-      customerPhone: value.customerPhone.trim(),
-      paymentMethod: value.paymentMethod,
-      status: 'Нове',
-      items: this.cartItems(),
-      discount,
-      total: Math.max(0, this.cartSubtotal() - discount),
-      notes: value.notes.trim(),
-    });
+    this.saving.set(true);
+    try {
+      const value = this.saleForm.getRawValue();
+      const discount = Math.max(0, Number(value.discount) || 0);
+      const created = await this.store.addSale({
+        customerName: value.customerName.trim(),
+        customerPhone: value.customerPhone.trim(),
+        paymentMethod: value.paymentMethod,
+        status: 'Нове',
+        items: this.cartItems(),
+        discount,
+        total: Math.max(0, this.cartSubtotal() - discount),
+        notes: value.notes.trim(),
+      });
 
-    this.dialogRef.close(created);
+      this.dialogRef.close(created);
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося оформити продаж',
+      );
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

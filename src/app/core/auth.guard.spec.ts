@@ -1,26 +1,37 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
-import { authGuard } from './auth.guard';
+import {
+  ActivatedRouteSnapshot,
+  Router,
+  RouterStateSnapshot,
+  UrlTree,
+  provideRouter,
+} from '@angular/router';
+import { vi } from 'vitest';
+import { authGuard, guestGuard, permissionGuard } from './auth.guard';
 import { AuthService } from './auth.service';
+import { PermissionKey } from './permissions';
 
 const mockRoute = new ActivatedRouteSnapshot();
 const mockState: RouterStateSnapshot = { url: '/crm/catalog', root: mockRoute };
 
-describe('authGuard', () => {
-  beforeEach(() => {
-    localStorage.clear();
+describe('auth guards', () => {
+  function setupAuth(options: { authenticated: boolean; perms?: PermissionKey[] }) {
+    const permSet = new Set<PermissionKey>(options.perms ?? []);
+    const authStub = {
+      waitUntilInitialized: vi.fn(async () => undefined),
+      isAuthenticated: () => options.authenticated,
+      hasPermission: (p: PermissionKey) => permSet.has(p),
+      firstAllowedRoute: () => (permSet.has('sales.view') ? '/crm/sales' : '/crm/account'),
+    };
     TestBed.configureTestingModule({
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: AuthService, useValue: authStub }],
     });
-  });
+  }
 
-  afterEach(() => {
-    localStorage.clear();
-  });
-
-  it('redirects unauthenticated users to root login route', () => {
+  it('redirects unauthenticated users to root login route', async () => {
+    setupAuth({ authenticated: false });
     const router = TestBed.inject(Router);
-    const result = TestBed.runInInjectionContext(() => authGuard(mockRoute, mockState));
+    const result = await TestBed.runInInjectionContext(() => authGuard(mockRoute, mockState));
 
     expect(result).toBeInstanceOf(UrlTree);
     if (result instanceof UrlTree) {
@@ -28,11 +39,35 @@ describe('authGuard', () => {
     }
   });
 
-  it('allows authenticated users to access protected routes', () => {
-    const auth = TestBed.inject(AuthService);
-    auth.login('Адміністратор');
+  it('allows authenticated users through authGuard and redirects them away from guestGuard', async () => {
+    setupAuth({ authenticated: true, perms: ['sales.view'] });
+    const router = TestBed.inject(Router);
 
-    const result = TestBed.runInInjectionContext(() => authGuard(mockRoute, mockState));
-    expect(result).toBe(true);
+    const authResult = await TestBed.runInInjectionContext(() => authGuard(mockRoute, mockState));
+    expect(authResult).toBe(true);
+
+    const guestResult = await TestBed.runInInjectionContext(() => guestGuard(mockRoute, mockState));
+    expect(guestResult).toBeInstanceOf(UrlTree);
+    if (guestResult instanceof UrlTree) {
+      expect(router.serializeUrl(guestResult)).toBe('/crm/sales');
+    }
+  });
+
+  it('enforces module permissions in permissionGuard', async () => {
+    setupAuth({ authenticated: true, perms: ['sales.view'] });
+    const router = TestBed.inject(Router);
+
+    const allowed = await TestBed.runInInjectionContext(() =>
+      permissionGuard('sales.view')(mockRoute, mockState),
+    );
+    expect(allowed).toBe(true);
+
+    const denied = await TestBed.runInInjectionContext(() =>
+      permissionGuard('admin.manage')(mockRoute, mockState),
+    );
+    expect(denied).toBeInstanceOf(UrlTree);
+    if (denied instanceof UrlTree) {
+      expect(router.serializeUrl(denied)).toBe('/crm/sales');
+    }
   });
 });

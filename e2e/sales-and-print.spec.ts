@@ -17,7 +17,7 @@ test.describe('Sales and A5 print preview', () => {
           category: 'Інше',
           price: 500,
           stock: 0,
-          warrantyMonths: 12,
+          warranty_months: 12,
           description: 'Закінчився на складі',
         },
         {
@@ -27,7 +27,7 @@ test.describe('Sales and A5 print preview', () => {
           category: 'Кабелі та адаптери',
           price: 300,
           stock: 2,
-          warrantyMonths: 12,
+          warranty_months: 12,
           description: 'HDMI 2.1',
         },
       ],

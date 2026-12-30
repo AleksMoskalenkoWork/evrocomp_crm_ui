@@ -1,5 +1,5 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
@@ -45,67 +45,98 @@ import { CrmStoreService } from '../../core/crm-store.service';
 
           <nav aria-label="Головна навігація CRM">
             <mat-nav-list>
-              <a
-                mat-list-item
-                routerLink="/crm/catalog"
-                routerLinkActive
-                #catalogRla="routerLinkActive"
-                [activated]="catalogRla.isActive"
-                (click)="closeSidenavOnMobile(sidenav)"
-              >
-                <mat-icon matListItemIcon aria-hidden="true">inventory_2</mat-icon>
-                <span matListItemTitle>Каталог товарів</span>
-                <span matListItemMeta class="nav-count">{{ productsCount() }}</span>
-              </a>
+              @if (canViewCatalog()) {
+                <a
+                  mat-list-item
+                  routerLink="/crm/catalog"
+                  routerLinkActive
+                  #catalogRla="routerLinkActive"
+                  [activated]="catalogRla.isActive"
+                  (click)="closeSidenavOnMobile(sidenav)"
+                >
+                  <mat-icon matListItemIcon aria-hidden="true">inventory_2</mat-icon>
+                  <span matListItemTitle>Каталог товарів</span>
+                  <span matListItemMeta class="nav-count">{{ productsCount() }}</span>
+                </a>
+              }
 
-              <a
-                mat-list-item
-                routerLink="/crm/sales"
-                routerLinkActive
-                #salesRla="routerLinkActive"
-                [activated]="salesRla.isActive"
-                (click)="closeSidenavOnMobile(sidenav)"
-              >
-                <mat-icon matListItemIcon aria-hidden="true">point_of_sale</mat-icon>
-                <span matListItemTitle>Продажі</span>
-                <span matListItemMeta class="nav-count">{{ activeSalesCount() }}</span>
-              </a>
+              @if (canViewSales()) {
+                <a
+                  mat-list-item
+                  routerLink="/crm/sales"
+                  routerLinkActive
+                  #salesRla="routerLinkActive"
+                  [activated]="salesRla.isActive"
+                  (click)="closeSidenavOnMobile(sidenav)"
+                >
+                  <mat-icon matListItemIcon aria-hidden="true">point_of_sale</mat-icon>
+                  <span matListItemTitle>Продажі</span>
+                  <span matListItemMeta class="nav-count">{{ activeSalesCount() }}</span>
+                </a>
+              }
 
-              <a
-                mat-list-item
-                routerLink="/crm/service"
-                routerLinkActive
-                #serviceRla="routerLinkActive"
-                [activated]="serviceRla.isActive"
-                (click)="closeSidenavOnMobile(sidenav)"
-              >
-                <mat-icon matListItemIcon aria-hidden="true">build</mat-icon>
-                <span matListItemTitle>Сервіс</span>
-                <span matListItemMeta class="nav-count">{{ activeServicesCount() }}</span>
-              </a>
+              @if (canViewService()) {
+                <a
+                  mat-list-item
+                  routerLink="/crm/service"
+                  routerLinkActive
+                  #serviceRla="routerLinkActive"
+                  [activated]="serviceRla.isActive"
+                  (click)="closeSidenavOnMobile(sidenav)"
+                >
+                  <mat-icon matListItemIcon aria-hidden="true">build</mat-icon>
+                  <span matListItemTitle>Сервіс</span>
+                  <span matListItemMeta class="nav-count">{{ activeServicesCount() }}</span>
+                </a>
+              }
 
-              <a
-                mat-list-item
-                routerLink="/crm/archive"
-                routerLinkActive
-                #archiveRla="routerLinkActive"
-                [activated]="archiveRla.isActive"
-                (click)="closeSidenavOnMobile(sidenav)"
-              >
-                <mat-icon matListItemIcon aria-hidden="true">archive</mat-icon>
-                <span matListItemTitle>Архів замовлень</span>
-                <span matListItemMeta class="nav-count">{{ archiveCount() }}</span>
-              </a>
+              @if (canViewArchive()) {
+                <a
+                  mat-list-item
+                  routerLink="/crm/archive"
+                  routerLinkActive
+                  #archiveRla="routerLinkActive"
+                  [activated]="archiveRla.isActive"
+                  (click)="closeSidenavOnMobile(sidenav)"
+                >
+                  <mat-icon matListItemIcon aria-hidden="true">archive</mat-icon>
+                  <span matListItemTitle>Архів замовлень</span>
+                  <span matListItemMeta class="nav-count">{{ archiveCount() }}</span>
+                </a>
+              }
+
+              @if (canManageAdmin()) {
+                <a
+                  mat-list-item
+                  routerLink="/crm/admin"
+                  routerLinkActive
+                  #adminRla="routerLinkActive"
+                  [activated]="adminRla.isActive"
+                  (click)="closeSidenavOnMobile(sidenav)"
+                >
+                  <mat-icon matListItemIcon aria-hidden="true">admin_panel_settings</mat-icon>
+                  <span matListItemTitle>Панель адміністратора</span>
+                </a>
+              }
             </mat-nav-list>
           </nav>
 
           <div class="sidebar-footer">
             <mat-divider />
             <div class="user-info">
-              <span class="user-label">Користувач</span>
+              <span class="user-label">{{ roleLabel() || 'Користувач' }}</span>
               <span class="user-name">{{ currentUser() }}</span>
             </div>
-            <button mat-stroked-button type="button" class="logout-btn" (click)="logout()">
+            <a
+              mat-stroked-button
+              routerLink="/crm/account"
+              class="footer-btn"
+              (click)="closeSidenavOnMobile(sidenav)"
+            >
+              <mat-icon aria-hidden="true">manage_accounts</mat-icon>
+              Мій акаунт
+            </a>
+            <button mat-stroked-button type="button" class="footer-btn" (click)="logout()">
               <mat-icon aria-hidden="true">logout</mat-icon>
               Вийти
             </button>
@@ -136,7 +167,7 @@ import { CrmStoreService } from '../../core/crm-store.service';
   `,
   styleUrl: './shell.component.scss',
 })
-export class ShellComponent {
+export class ShellComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly store = inject(CrmStoreService);
   private readonly router = inject(Router);
@@ -149,7 +180,14 @@ export class ShellComponent {
     { initialValue: false },
   );
 
-  protected readonly currentUser = computed(() => this.auth.currentUser() ?? 'Адміністратор');
+  protected readonly currentUser = this.auth.displayName;
+  protected readonly roleLabel = this.auth.roleLabel;
+  protected readonly canViewCatalog = computed(() => this.auth.hasPermission('catalog.view'));
+  protected readonly canViewSales = computed(() => this.auth.hasPermission('sales.view'));
+  protected readonly canViewService = computed(() => this.auth.hasPermission('service.view'));
+  protected readonly canViewArchive = computed(() => this.auth.hasPermission('archive.view'));
+  protected readonly canManageAdmin = computed(() => this.auth.hasPermission('admin.manage'));
+
   protected readonly productsCount = computed(() => this.store.products().length);
   protected readonly activeSalesCount = computed(() => this.store.activeSales().length);
   protected readonly activeServicesCount = computed(() => this.store.activeServices().length);
@@ -157,14 +195,19 @@ export class ShellComponent {
     () => this.store.archivedSales().length + this.store.archivedServices().length,
   );
 
+  ngOnInit(): void {
+    void this.store.loadAll();
+  }
+
   protected closeSidenavOnMobile(sidenav: MatSidenav): void {
     if (this.isMobile()) {
       void sidenav.close();
     }
   }
 
-  protected logout(): void {
-    this.auth.logout();
-    void this.router.navigateByUrl('/login');
+  protected async logout(): Promise<void> {
+    await this.auth.logout();
+    this.store.clear();
+    await this.router.navigateByUrl('/');
   }
 }

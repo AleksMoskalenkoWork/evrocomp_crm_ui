@@ -67,9 +67,26 @@ test.describe('WCAG AA accessibility checks', () => {
     await checkA11y();
   });
 
-  test('archive page passes AXE WCAG AA checks', async ({ loginPage, shellPage, checkA11y }) => {
+  test('archive, admin panel, staff dialog, and account page pass AXE WCAG AA checks', async ({
+    page,
+    loginPage,
+    shellPage,
+    checkA11y,
+  }) => {
     await loginPage.signIn();
+
     await shellPage.openArchive();
+    await checkA11y();
+
+    await shellPage.openAdmin();
+    await checkA11y();
+
+    await page.getByRole('button', { name: 'Додати співробітника' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await checkA11y();
+    await page.getByRole('dialog').getByRole('button', { name: 'Скасувати' }).click();
+
+    await shellPage.openAccount();
     await checkA11y();
   });
 

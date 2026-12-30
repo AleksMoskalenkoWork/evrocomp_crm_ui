@@ -10,6 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { ACTIVE_SALE_STATUSES, SaleOrder, SaleStatus } from '../../core/models';
 import { NotificationService } from '../../core/notification.service';
@@ -39,10 +40,12 @@ import { SaleDialogComponent } from './sale-dialog.component';
           <h1 class="page-title">Продажі</h1>
           <p class="page-subtitle">Оформлення замовлень, контроль оплати та друк товарного чеку A5</p>
         </div>
-        <button mat-flat-button type="button" (click)="openCreateModal()">
-          <mat-icon aria-hidden="true">add</mat-icon>
-          Новий продаж
-        </button>
+        @if (canCreate()) {
+          <button mat-flat-button type="button" (click)="openCreateModal()">
+            <mat-icon aria-hidden="true">add</mat-icon>
+            Новий продаж
+          </button>
+        }
       </div>
 
       <div class="stats-grid">
@@ -136,7 +139,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
             <ng-container matColumnDef="items">
               <th mat-header-cell *matHeaderCellDef>Товари</th>
               <td mat-cell *matCellDef="let order">
-                @for (item of order.items; track item.productId) {
+                @for (item of order.items; track item.productId + '-' + item.sku) {
                   <div class="cell-muted">{{ item.productName }} &times; {{ item.qty }}</div>
                 }
               </td>
@@ -164,62 +167,76 @@ import { SaleDialogComponent } from './sale-dialog.component';
             <ng-container matColumnDef="status">
               <th mat-header-cell *matHeaderCellDef>Статус</th>
               <td mat-cell *matCellDef="let order">
-                <mat-form-field class="compact-table-field" subscriptSizing="dynamic">
-                  <mat-select
-                    [aria-label]="'Статус замовлення ' + order.number"
-                    [value]="order.status"
-                    (valueChange)="changeStatus(order.id, $event)"
-                  >
-                    @for (st of statuses; track st) {
-                      <mat-option [value]="st">{{ st }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
+                @if (canEditStatus()) {
+                  <mat-form-field class="compact-table-field" subscriptSizing="dynamic">
+                    <mat-select
+                      [aria-label]="'Статус замовлення ' + order.number"
+                      [value]="order.status"
+                      (valueChange)="changeStatus(order.id, $event)"
+                    >
+                      @for (st of statuses; track st) {
+                        <mat-option [value]="st">{{ st }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                } @else {
+                  <mat-chip-set aria-label="Статус замовлення">
+                    <mat-chip highlighted class="chip-neutral">{{ order.status }}</mat-chip>
+                  </mat-chip-set>
+                }
               </td>
             </ng-container>
 
             <ng-container matColumnDef="actions">
               <th mat-header-cell *matHeaderCellDef class="text-right">Дії</th>
               <td mat-cell *matCellDef="let order" class="actions-cell">
-                <button
-                  mat-icon-button
-                  type="button"
-                  matTooltip="Друк A5"
-                  [attr.aria-label]="'Друк чеку ' + order.number"
-                  (click)="openPrint(order)"
-                >
-                  <mat-icon aria-hidden="true">print</mat-icon>
-                </button>
-                <button
-                  mat-icon-button
-                  type="button"
-                  matTooltip="В архів"
-                  [attr.aria-label]="'Архівувати замовлення ' + order.number"
-                  (click)="archiveOrder(order)"
-                >
-                  <mat-icon aria-hidden="true">archive</mat-icon>
-                </button>
+                @if (canPrint()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Друк A5"
+                    [attr.aria-label]="'Друк чеку ' + order.number"
+                    (click)="openPrint(order)"
+                  >
+                    <mat-icon aria-hidden="true">print</mat-icon>
+                  </button>
+                }
+                @if (canArchive()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="В архів"
+                    [attr.aria-label]="'Архівувати замовлення ' + order.number"
+                    (click)="archiveOrder(order)"
+                  >
+                    <mat-icon aria-hidden="true">archive</mat-icon>
+                  </button>
+                }
               </td>
             </ng-container>
 
-            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+            <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns()"></tr>
 
             <tr *matNoDataRow>
-              <td class="empty-state" [attr.colspan]="displayedColumns.length">
+              <td class="empty-state" [attr.colspan]="displayedColumns().length">
                 <div class="empty-state-content">
                   <mat-icon class="empty-state-icon" aria-hidden="true">point_of_sale</mat-icon>
-                  @if (hasActiveFilters()) {
+                  @if (loading()) {
+                    <span>Завантаження продажів...</span>
+                  } @else if (hasActiveFilters()) {
                     <span>Активних продажів за вашим запитом не знайдено.</span>
                     <button mat-stroked-button type="button" (click)="resetFilters()">
                       Скинути фільтри
                     </button>
                   } @else {
                     <span>Активних продажів ще немає.</span>
-                    <button mat-flat-button type="button" (click)="openCreateModal()">
-                      <mat-icon aria-hidden="true">add</mat-icon>
-                      Новий продаж
-                    </button>
+                    @if (canCreate()) {
+                      <button mat-flat-button type="button" (click)="openCreateModal()">
+                        <mat-icon aria-hidden="true">add</mat-icon>
+                        Новий продаж
+                      </button>
+                    }
                   }
                 </div>
               </td>
@@ -231,20 +248,26 @@ import { SaleDialogComponent } from './sale-dialog.component';
   `,
 })
 export class SalesComponent {
+  private readonly auth = inject(AuthService);
   private readonly store = inject(CrmStoreService);
   private readonly dialog = inject(MatDialog);
   private readonly notifications = inject(NotificationService);
 
   protected readonly statuses = ACTIVE_SALE_STATUSES;
-  protected readonly displayedColumns: readonly string[] = [
-    'number',
-    'customer',
-    'items',
-    'payment',
-    'total',
-    'status',
-    'actions',
-  ];
+  protected readonly loading = this.store.loading;
+
+  protected readonly canCreate = computed(() => this.auth.hasPermission('sales.create'));
+  protected readonly canEditStatus = computed(() => this.auth.hasPermission('sales.edit_status'));
+  protected readonly canArchive = computed(() => this.auth.hasPermission('sales.archive'));
+  protected readonly canPrint = computed(() => this.auth.hasPermission('sales.print'));
+
+  protected readonly displayedColumns = computed<readonly string[]>(() => {
+    const cols = ['number', 'customer', 'items', 'payment', 'total', 'status'];
+    if (this.canPrint() || this.canArchive()) {
+      cols.push('actions');
+    }
+    return cols;
+  });
 
   protected readonly activeSales = this.store.activeSales;
   protected readonly searchQuery = signal('');
@@ -292,24 +315,38 @@ export class SalesComponent {
     ref.afterClosed().subscribe((created) => {
       if (created) {
         this.notifications.notify(`Замовлення ${created.number} оформлено`);
-        this.openPrint(created);
+        if (this.canPrint()) {
+          this.openPrint(created);
+        }
       }
     });
   }
 
-  protected changeStatus(id: string, status: SaleStatus): void {
-    this.store.updateSaleStatus(id, status);
-    this.notifications.notify(`Статус замовлення змінено на «${status}»`);
+  protected async changeStatus(id: string, status: SaleStatus): Promise<void> {
+    try {
+      await this.store.updateSaleStatus(id, status);
+      this.notifications.notify(`Статус замовлення змінено на «${status}»`);
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося змінити статус замовлення',
+      );
+    }
   }
 
-  protected archiveOrder(order: SaleOrder): void {
-    this.store.archiveSale(order.id);
-    this.notifications.notifyWithUndo(
-      `Замовлення ${order.number} перенесено в архів`,
-      () => {
-        this.store.restoreSale(order.id);
-      },
-    );
+  protected async archiveOrder(order: SaleOrder): Promise<void> {
+    try {
+      await this.store.archiveSale(order.id);
+      this.notifications.notifyWithUndo(
+        `Замовлення ${order.number} перенесено в архів`,
+        () => {
+          void this.store.restoreSale(order.id);
+        },
+      );
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося архівувати замовлення',
+      );
+    }
   }
 
   protected openPrint(order: SaleOrder): void {

@@ -1,90 +1,170 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import { AuthService } from './auth.service';
 import { CrmStoreService, nextOrderNumber } from './crm-store.service';
 import { calculateProductMarkup } from './models';
-
-const STORAGE_KEY = 'evrocomp_crm_data_v1';
+import { PermissionKey } from './permissions';
+import { SupabaseService } from './supabase.service';
 
 describe('CrmStoreService', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    TestBed.configureTestingModule({});
-  });
+  function setupStore(options?: { rpcHandler?: (name: string, args?: Record<string, unknown>) => unknown }) {
+    const productsDb: Record<string, unknown>[] = [
+      {
+        id: 'p-1',
+        sku: '482910',
+        name: 'SSD Samsung 980',
+        category: 'Комплектуючі',
+        cost_price: 3100,
+        price: 3890,
+        stock: 10,
+        warranty_months: 36,
+        description: 'NVMe',
+      },
+    ];
+    const salesDb: Record<string, unknown>[] = [];
+    const servicesDb: Record<string, unknown>[] = [];
 
-  afterEach(() => {
-    localStorage.clear();
-  });
+    const rpc = vi.fn(async (name: string, args?: Record<string, unknown>) => {
+      if (options?.rpcHandler) {
+        return options.rpcHandler(name, args);
+      }
+      if (name === 'generate_unique_sku') {
+        return { data: '739104', error: null };
+      }
+      if (name === 'check_sku_duplicate') {
+        const sku = String(args?.['p_sku'] ?? '').trim().toLowerCase();
+        const excludeId = args?.['p_exclude_product_id'];
+        const found = productsDb.some(
+          (p) => p['id'] !== excludeId && String(p['sku']).trim().toLowerCase() === sku,
+        );
+        return { data: found, error: null };
+      }
+      return { data: null, error: { message: `Unknown rpc ${name}` } };
+    });
 
-  it('loads seed data when storage is empty', () => {
-    const store = TestBed.inject(CrmStoreService);
-    expect(store.products().length).toBeGreaterThan(0);
-    expect(store.activeSales().length).toBeGreaterThan(0);
-    expect(store.activeServices().length).toBeGreaterThan(0);
-  });
+    const from = vi.fn((table: string) => {
+      if (table === 'products') {
+        return {
+          select: () => ({
+            order: async () => ({ data: productsDb, error: null }),
+          }),
+          insert: (row: Record<string, unknown>) => ({
+            select: () => ({
+              single: async () => {
+                const inserted = { id: 'p-new', ...row };
+                productsDb.unshift(inserted);
+                return { data: inserted, error: null };
+              },
+            }),
+          }),
+          update: (patch: Record<string, unknown>) => ({
+            eq: (_col: string, id: string) => ({
+              select: () => ({
+                single: async () => {
+                  const idx = productsDb.findIndex((p) => p['id'] === id);
+                  if (idx < 0) return { data: null, error: { message: 'Not found' } };
+                  productsDb[idx] = { ...productsDb[idx], ...patch };
+                  return { data: productsDb[idx], error: null };
+                },
+              }),
+            }),
+          }),
+          delete: () => ({
+            eq: async (_col: string, id: string) => {
+              const idx = productsDb.findIndex((p) => p['id'] === id);
+              if (idx >= 0) productsDb.splice(idx, 1);
+              return { error: null };
+            },
+          }),
+        };
+      }
+      if (table === 'sales') {
+        return {
+          select: () => ({
+            order: async () => ({ data: salesDb, error: null }),
+            eq: (_col: string, id: string) => ({
+              single: async () => ({
+                data: salesDb.find((s) => s['id'] === id) ?? null,
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'services') {
+        return {
+          select: () => ({
+            order: async () => ({ data: servicesDb, error: null }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
 
-  it('falls back to seed data when storage JSON is corrupted', () => {
-    localStorage.setItem(STORAGE_KEY, '{not-valid-json');
-    const store = TestBed.inject(CrmStoreService);
-    expect(store.products().length).toBe(6);
-  });
+    const authStub = {
+      isAuthenticated: () => true,
+      hasPermission: (_p: PermissionKey) => true,
+    };
 
-  it('rejects invalid-shape persisted state via runtime type guards', () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        products: [{ id: 'x', sku: 'BAD', category: 'Неіснуюча категорія' }],
-        sales: [],
-        services: [],
-      }),
-    );
-    const store = TestBed.inject(CrmStoreService);
-    expect(store.products().length).toBe(6);
-  });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SupabaseService, useValue: { client: { from, rpc } } },
+        { provide: AuthService, useValue: authStub },
+      ],
+    });
 
-  it('supports adding, updating, and deleting products', () => {
-    const store = TestBed.inject(CrmStoreService);
-    const created = store.addProduct({
-      sku: 'TEST-1',
-      name: 'Тестовий товар',
-      category: 'Інше',
-      costPrice: 350,
+    return { store: TestBed.inject(CrmStoreService), rpc };
+  }
+
+  it('loads data from Supabase and supports product CRUD', async () => {
+    const { store } = setupStore();
+    await store.loadAll();
+
+    expect(store.products().length).toBe(1);
+    expect(store.products()[0].sku).toBe('482910');
+
+    const created = await store.addProduct({
+      sku: '123456',
+      name: 'Миша',
+      category: 'Периферія',
+      costPrice: 300,
       price: 500,
       stock: 5,
       warrantyMonths: 12,
-      description: 'Опис',
+      description: '',
     });
+    expect(created.id).toBe('p-new');
+    expect(store.products().length).toBe(2);
 
-    expect(store.products().some((p) => p.id === created.id)).toBe(true);
-
-    store.updateProduct(created.id, {
-      sku: 'TEST-1',
-      name: 'Оновлений товар',
+    const updated = await store.updateProduct(created.id, {
+      sku: '123456',
+      name: 'Миша Pro',
       category: 'Периферія',
-      costPrice: 500,
-      price: 750,
-      stock: 3,
+      costPrice: 350,
+      price: 600,
+      stock: 4,
       warrantyMonths: 24,
-      description: 'Оновлений опис',
+      description: '',
     });
+    expect(updated.name).toBe('Миша Pro');
+    expect(updated.price).toBe(600);
 
-    const updated = store.products().find((p) => p.id === created.id);
-    expect(updated?.name).toBe('Оновлений товар');
-    expect(updated?.costPrice).toBe(500);
-    expect(updated?.price).toBe(750);
-
-    store.deleteProduct(created.id);
-    expect(store.products().some((p) => p.id === created.id)).toBe(false);
+    await store.deleteProduct(created.id);
+    expect(store.products().length).toBe(1);
   });
 
-  it('generates unique 6-digit numeric SKUs', () => {
-    const store = TestBed.inject(CrmStoreService);
-    const generated = new Set<string>();
-    for (let i = 0; i < 20; i++) {
-      const sku = store.generateUniqueSku();
-      expect(sku).toMatch(/^\d{6}$/);
-      expect(store.isSkuDuplicate(sku)).toBe(false);
-      generated.add(sku);
-    }
-    expect(generated.size).toBeGreaterThan(15);
+  it('generates unique 6-digit SKU and checks duplicates via Supabase RPC', async () => {
+    const { store, rpc } = setupStore();
+    await store.loadAll();
+
+    const sku = await store.generateUniqueSku();
+    expect(sku).toBe('739104');
+    expect(rpc).toHaveBeenCalledWith('generate_unique_sku');
+
+    expect(await store.checkSkuDuplicateInDb('482910')).toBe(true);
+    expect(await store.checkSkuDuplicateInDb('482910', 'p-1')).toBe(false);
+    expect(await store.checkSkuDuplicateInDb('999999')).toBe(false);
+    expect(await store.checkSkuDuplicateInDb('   ')).toBe(false);
   });
 
   it('calculates product markup amount and percentage accurately', () => {
@@ -95,244 +175,11 @@ describe('CrmStoreService', () => {
     expect(calculateProductMarkup(0, 0)).toEqual({ amount: 0, percent: null });
   });
 
-  it('loads legacy persisted products without costPrice and allows empty category', () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        products: [
-          {
-            id: 'legacy-1',
-            sku: '',
-            name: 'Старий товар',
-            category: '',
-            price: 1200,
-            stock: 2,
-            warrantyMonths: 6,
-            description: '',
-          },
-        ],
-        sales: [],
-        services: [],
-      }),
-    );
-    const store = TestBed.inject(CrmStoreService);
-    expect(store.products().length).toBe(1);
-    expect(store.products()[0].costPrice).toBe(0);
-    expect(store.products()[0].category).toBe('');
-  });
-
-  it('deducts product stock when creating a sale and archives orders by status', () => {
-    const store = TestBed.inject(CrmStoreService);
-    const targetProduct = store.products()[0];
-    const initialStock = targetProduct.stock;
-
-    const sale = store.addSale({
-      customerName: 'Тест Клієнт',
-      customerPhone: '+380 50 000 00 00',
-      paymentMethod: 'Готівка',
-      status: 'Нове',
-      items: [
-        {
-          productId: targetProduct.id,
-          productName: targetProduct.name,
-          sku: targetProduct.sku,
-          qty: 2,
-          price: targetProduct.price,
-          warrantyMonths: targetProduct.warrantyMonths,
-        },
-      ],
-      discount: 0,
-      total: targetProduct.price * 2,
-      notes: '',
-    });
-
-    const afterProduct = store.products().find((p) => p.id === targetProduct.id);
-    expect(afterProduct?.stock).toBe(Math.max(0, initialStock - 2));
-    expect(store.activeSales().some((s) => s.id === sale.id)).toBe(true);
-
-    store.updateSaleStatus(sale.id, 'Архів');
-    expect(store.archivedSales().some((s) => s.id === sale.id)).toBe(true);
-  });
-
-  it('supports adding, updating, archiving, and deleting service orders', () => {
-    const store = TestBed.inject(CrmStoreService);
-    const created = store.addService({
-      customerName: 'Клієнт Сервісу',
-      customerPhone: '+380 63 111 22 33',
-      deviceType: 'Ноутбук',
-      deviceModel: 'ThinkPad T14',
-      serialNumber: 'SN-999',
-      issueDescription: 'Не заряджається',
-      diagnostics: '',
-      workDone: '',
-      estimatedCost: 1200,
-      status: 'Прийнято',
-      technician: 'Майстер 1',
-    });
-
-    store.updateService(created.id, {
-      customerName: created.customerName,
-      customerPhone: created.customerPhone,
-      deviceType: created.deviceType,
-      deviceModel: created.deviceModel,
-      serialNumber: created.serialNumber,
-      issueDescription: created.issueDescription,
-      diagnostics: 'Несправний контролер живлення',
-      workDone: 'Заміна контролера',
-      estimatedCost: 1800,
-      status: 'Готово',
-      technician: created.technician,
-    });
-
-    const updated = store.services().find((s) => s.id === created.id);
-    expect(updated?.status).toBe('Готово');
-    expect(updated?.estimatedCost).toBe(1800);
-
-    store.updateServiceStatus(created.id, 'Архів');
-    expect(store.archivedServices().some((s) => s.id === created.id)).toBe(true);
-
-    store.deleteService(created.id);
-    expect(store.services().some((s) => s.id === created.id)).toBe(false);
-  });
-
-  it('generates monotonic collision-free order numbers after deletions', () => {
+  it('computes monotonic next order numbers', () => {
     expect(nextOrderNumber('П', [], 2026)).toBe('П-2026-001');
     expect(nextOrderNumber('П', ['П-2026-001', 'П-2026-005', 'П-2025-099'], 2026)).toBe(
       'П-2026-006',
     );
     expect(nextOrderNumber('С', ['С-2026-002', 'INVALID'], 2026)).toBe('С-2026-003');
-
-    const store = TestBed.inject(CrmStoreService);
-    const firstSale = store.addSale({
-      customerName: 'Перший',
-      customerPhone: '',
-      paymentMethod: 'Готівка',
-      status: 'Нове',
-      items: [],
-      discount: 0,
-      total: 0,
-      notes: '',
-    });
-    store.deleteSale(store.sales()[1].id);
-    const secondSale = store.addSale({
-      customerName: 'Другий',
-      customerPhone: '',
-      paymentMethod: 'Картка',
-      status: 'Нове',
-      items: [],
-      discount: 0,
-      total: 0,
-      notes: '',
-    });
-
-    expect(secondSale.number).not.toBe(firstSale.number);
-    const firstSeq = Number.parseInt(firstSale.number.split('-')[2], 10);
-    const secondSeq = Number.parseInt(secondSale.number.split('-')[2], 10);
-    expect(secondSeq).toBe(firstSeq + 1);
-  });
-
-  it('detects duplicate SKU case-insensitively and ignores the excluded product id', () => {
-    const store = TestBed.inject(CrmStoreService);
-    const existing = store.products()[0];
-
-    expect(store.isSkuDuplicate(existing.sku)).toBe(true);
-    expect(store.isSkuDuplicate(`  ${existing.sku.toLowerCase()}  `)).toBe(true);
-    expect(store.isSkuDuplicate(existing.sku, existing.id)).toBe(false);
-    expect(store.isSkuDuplicate('UNIQUE-SKU-999')).toBe(false);
-    expect(store.isSkuDuplicate('   ')).toBe(false);
-  });
-
-  it('clamps sale discount to subtotal and computes total from items', () => {
-    const store = TestBed.inject(CrmStoreService);
-    const product = store.products()[1];
-    const sale = store.addSale({
-      customerName: 'Тест Знижка',
-      customerPhone: '',
-      paymentMethod: 'Картка',
-      status: 'Нове',
-      items: [
-        {
-          productId: product.id,
-          productName: product.name,
-          sku: product.sku,
-          qty: 2,
-          price: 1000,
-          warrantyMonths: 12,
-        },
-      ],
-      discount: 9999,
-      total: 0,
-      notes: '',
-    });
-
-    expect(sale.discount).toBe(2000);
-    expect(sale.total).toBe(0);
-
-    const normalSale = store.addSale({
-      customerName: 'Тест Норм',
-      customerPhone: '',
-      paymentMethod: 'Готівка',
-      status: 'Нове',
-      items: [
-        {
-          productId: product.id,
-          productName: product.name,
-          sku: product.sku,
-          qty: 2,
-          price: 1000,
-          warrantyMonths: 12,
-        },
-      ],
-      discount: 250,
-      total: 1,
-      notes: '',
-    });
-
-    expect(normalSale.discount).toBe(250);
-    expect(normalSale.total).toBe(1750);
-  });
-
-  it('preserves previousStatus across archive and restore for sales and falls back to Виконано', () => {
-    const store = TestBed.inject(CrmStoreService);
-    const activeSale = store.activeSales()[0];
-    expect(activeSale.status).toBe('Оплачено');
-
-    const archived = store.archiveSale(activeSale.id);
-    expect(archived?.status).toBe('Архів');
-    expect(archived?.previousStatus).toBe('Оплачено');
-
-    const restored = store.restoreSale(activeSale.id);
-    expect(restored?.status).toBe('Оплачено');
-    expect(restored?.previousStatus).toBeUndefined();
-
-    // Legacy seed archived order has no previousStatus -> falls back to 'Виконано'.
-    const legacyArchived = store.archivedSales().find((s) => s.id === 's-2');
-    expect(legacyArchived).toBeDefined();
-    expect(legacyArchived?.previousStatus).toBeUndefined();
-
-    const restoredLegacy = store.restoreSale('s-2');
-    expect(restoredLegacy?.status).toBe('Виконано');
-  });
-
-  it('preserves previousStatus across archive and restore for services and falls back to Видано', () => {
-    const store = TestBed.inject(CrmStoreService);
-    const activeService = store.activeServices()[0];
-    expect(activeService.status).toBe('В роботі');
-
-    const archived = store.archiveService(activeService.id);
-    expect(archived?.status).toBe('Архів');
-    expect(archived?.previousStatus).toBe('В роботі');
-
-    const restored = store.restoreService(activeService.id);
-    expect(restored?.status).toBe('В роботі');
-    expect(restored?.previousStatus).toBeUndefined();
-
-    // Legacy seed archived service has no previousStatus -> falls back to 'Видано'.
-    const legacyArchived = store.archivedServices().find((s) => s.id === 'r-2');
-    expect(legacyArchived).toBeDefined();
-    expect(legacyArchived?.previousStatus).toBeUndefined();
-
-    const restoredLegacy = store.restoreService('r-2');
-    expect(restoredLegacy?.status).toBe('Видано');
   });
 });

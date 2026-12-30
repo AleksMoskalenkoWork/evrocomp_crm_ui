@@ -10,6 +10,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { firstValueFrom } from 'rxjs';
+import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { SaleOrder, ServiceOrder } from '../../core/models';
 import { NotificationService } from '../../core/notification.service';
@@ -198,75 +200,88 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
             </td>
           </ng-container>
 
-          <ng-container matColumnDef="actions">
-            <th mat-header-cell *matHeaderCellDef class="text-right">Дії</th>
-            <td mat-cell *matCellDef="let row" class="actions-cell">
-              <button
-                mat-icon-button
-                type="button"
-                matTooltip="Друк A5"
-                [attr.aria-label]="'Друк документа ' + row.number"
-                (click)="openPrint(row)"
-              >
-                <mat-icon aria-hidden="true">print</mat-icon>
-              </button>
-              <button
-                mat-icon-button
-                type="button"
-                matTooltip="Відновити"
-                [attr.aria-label]="'Відновити ' + row.number"
-                (click)="restore(row)"
-              >
-                <mat-icon aria-hidden="true">restore</mat-icon>
-              </button>
-              <button
-                mat-icon-button
-                type="button"
-                matTooltip="Видалити"
-                [attr.aria-label]="'Видалити ' + row.number"
-                (click)="remove(row)"
-              >
-                <mat-icon aria-hidden="true">delete</mat-icon>
-              </button>
-            </td>
-          </ng-container>
-
-          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-
-          <tr *matNoDataRow>
-            <td class="empty-state" [attr.colspan]="displayedColumns.length">
-              <div class="empty-state-content">
-                <mat-icon class="empty-state-icon" aria-hidden="true">archive</mat-icon>
-                @if (hasActiveFilters()) {
-                  <span>Записів в архіві за вашим запитом не знайдено.</span>
-                  <button mat-stroked-button type="button" (click)="resetFilters()">
-                    Скинути фільтри
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef class="text-right">Дії</th>
+              <td mat-cell *matCellDef="let row" class="actions-cell">
+                @if (canPrint()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Друк A5"
+                    [attr.aria-label]="'Друк документа ' + row.number"
+                    (click)="openPrint(row)"
+                  >
+                    <mat-icon aria-hidden="true">print</mat-icon>
                   </button>
-                } @else {
-                  <span>В архіві ще немає записів.</span>
                 }
-              </div>
-            </td>
-          </tr>
+                @if (canRestore()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Відновити"
+                    [attr.aria-label]="'Відновити ' + row.number"
+                    (click)="restore(row)"
+                  >
+                    <mat-icon aria-hidden="true">restore</mat-icon>
+                  </button>
+                }
+                @if (canDelete()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    matTooltip="Видалити"
+                    [attr.aria-label]="'Видалити ' + row.number"
+                    (click)="remove(row)"
+                  >
+                    <mat-icon aria-hidden="true">delete</mat-icon>
+                  </button>
+                }
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns()"></tr>
+
+            <tr *matNoDataRow>
+              <td class="empty-state" [attr.colspan]="displayedColumns().length">
+                <div class="empty-state-content">
+                  <mat-icon class="empty-state-icon" aria-hidden="true">archive</mat-icon>
+                  @if (loading()) {
+                    <span>Завантаження архіву...</span>
+                  } @else if (hasActiveFilters()) {
+                    <span>Записів в архіві за вашим запитом не знайдено.</span>
+                    <button mat-stroked-button type="button" (click)="resetFilters()">
+                      Скинути фільтри
+                    </button>
+                  } @else {
+                    <span>В архіві ще немає записів.</span>
+                  }
+                </div>
+              </td>
+            </tr>
         </table>
       </div>
     </ng-template>
   `,
 })
 export class ArchiveComponent {
+  private readonly auth = inject(AuthService);
   private readonly store = inject(CrmStoreService);
   private readonly dialog = inject(MatDialog);
   private readonly notifications = inject(NotificationService);
 
-  protected readonly displayedColumns: readonly string[] = [
-    'kind',
-    'number',
-    'customer',
-    'summary',
-    'amount',
-    'actions',
-  ];
+  protected readonly loading = this.store.loading;
+  protected readonly canPrint = computed(() => this.auth.hasPermission('archive.print'));
+  protected readonly canRestore = computed(() => this.auth.hasPermission('archive.restore'));
+  protected readonly canDelete = computed(() => this.auth.hasPermission('archive.delete'));
+
+  protected readonly displayedColumns = computed<readonly string[]>(() => {
+    const cols = ['kind', 'number', 'customer', 'summary', 'amount'];
+    if (this.canPrint() || this.canRestore() || this.canDelete()) {
+      cols.push('actions');
+    }
+    return cols;
+  });
 
   protected readonly archivedSales = this.store.archivedSales;
   protected readonly archivedServices = this.store.archivedServices;
@@ -357,25 +372,31 @@ export class ArchiveComponent {
     openPrintA5Dialog(this.dialog, data);
   }
 
-  protected restore(row: ArchiveRow): void {
-    if (row.kind === 'sale') {
-      const restored = this.store.restoreSale(row.id);
-      if (restored) {
-        this.notifications.notify(
-          `Замовлення ${row.number} відновлено зі статусом «${restored.status}»`,
-        );
+  protected async restore(row: ArchiveRow): Promise<void> {
+    try {
+      if (row.kind === 'sale') {
+        const restored = await this.store.restoreSale(row.id);
+        if (restored) {
+          this.notifications.notify(
+            `Замовлення ${row.number} відновлено зі статусом «${restored.status}»`,
+          );
+        }
+      } else {
+        const restored = await this.store.restoreService(row.id);
+        if (restored) {
+          this.notifications.notify(
+            `Заявку ${row.number} відновлено зі статусом «${restored.status}»`,
+          );
+        }
       }
-    } else {
-      const restored = this.store.restoreService(row.id);
-      if (restored) {
-        this.notifications.notify(
-          `Заявку ${row.number} відновлено зі статусом «${restored.status}»`,
-        );
-      }
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося відновити запис',
+      );
     }
   }
 
-  protected remove(row: ArchiveRow): void {
+  protected async remove(row: ArchiveRow): Promise<void> {
     const customerPart = row.customerName ? ` (${row.customerName})` : '';
     const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
       ConfirmDialogComponent,
@@ -390,16 +411,21 @@ export class ArchiveComponent {
         maxWidth: '95vw',
       },
     );
-    ref.afterClosed().subscribe((confirmed) => {
-      if (!confirmed) {
-        return;
-      }
+    const confirmed = await firstValueFrom(ref.afterClosed());
+    if (!confirmed) {
+      return;
+    }
+    try {
       if (row.kind === 'sale') {
-        this.store.deleteSale(row.id);
+        await this.store.deleteSale(row.id);
       } else {
-        this.store.deleteService(row.id);
+        await this.store.deleteService(row.id);
       }
       this.notifications.notify(`Запис ${row.number} видалено з архіву`);
-    });
+    } catch (err) {
+      this.notifications.notify(
+        err instanceof Error ? err.message : 'Не вдалося видалити запис з архіву',
+      );
+    }
   }
 }

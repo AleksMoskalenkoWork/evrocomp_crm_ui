@@ -10,37 +10,43 @@ test.describe('Authentication and navigation', () => {
     await expect(loginPage.submitButton).toBeVisible();
   });
 
-  test('toggles password visibility and supports default username sign-in', async ({
+  test('requires valid email and password and rejects wrong credentials', async ({
     page,
     loginPage,
   }) => {
     await loginPage.goto();
-    await loginPage.passwordInput.fill('secret123');
-    await expect(loginPage.passwordInput).toHaveAttribute('type', 'password');
+    await expect(loginPage.submitButton).toBeDisabled();
+
+    await loginPage.emailInput.fill('not-an-email');
+    await loginPage.passwordInput.fill('123');
+    await loginPage.emailInput.click();
+    await expect(page.getByText('Некоректний формат email')).toBeVisible();
+    await expect(page.getByText('Пароль має містити щонайменше 6 символів')).toBeVisible();
+    await expect(loginPage.submitButton).toBeDisabled();
 
     await loginPage.togglePasswordButton.click();
     await expect(loginPage.passwordInput).toHaveAttribute('type', 'text');
-
     await loginPage.togglePasswordButton.click();
     await expect(loginPage.passwordInput).toHaveAttribute('type', 'password');
 
+    await loginPage.emailInput.fill('admin@evrocomp.ua');
+    await loginPage.passwordInput.fill('wrongpass');
     await loginPage.submitButton.click();
-    await expect(page).toHaveURL(/\/crm\/catalog$/);
-    await expect(page.getByText('Адміністратор')).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Невірний email або пароль.');
   });
 
-  test('persists authenticated session across reload and displays username', async ({
+  test('persists authenticated session across reload and displays user name', async ({
     page,
     loginPage,
     catalogPage,
   }) => {
-    await loginPage.signIn('Олександр');
-    await expect(page.getByText('Олександр')).toBeVisible();
+    await loginPage.signIn();
+    await expect(page.getByText('Єврокомп Адміністратор')).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(/\/crm\/catalog$/);
     await expect(catalogPage.heading).toBeVisible();
-    await expect(page.getByText('Олександр')).toBeVisible();
+    await expect(page.getByText('Єврокомп Адміністратор')).toBeVisible();
   });
 
   test('navigates across all CRM modules, displays counts, and blocks access after logout', async ({
@@ -54,10 +60,13 @@ test.describe('Authentication and navigation', () => {
     await expect(shellPage.salesLink).toContainText('1');
     await expect(shellPage.serviceLink).toContainText('1');
     await expect(shellPage.archiveLink).toContainText('2');
+    await expect(shellPage.adminLink).toBeVisible();
 
     await shellPage.openSales();
     await shellPage.openService();
     await shellPage.openArchive();
+    await shellPage.openAdmin();
+    await shellPage.openAccount();
 
     await shellPage.logout();
     await page.goto('/crm/catalog');
