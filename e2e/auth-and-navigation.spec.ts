@@ -91,4 +91,52 @@ test.describe('Authentication and navigation', () => {
     await expect(page).toHaveURL(/\/crm\/sales$/);
     await expect(salesPage.heading).toBeVisible();
   });
+
+  test('keeps sidebar fixed to full viewport height while dashboard content scrolls', async ({
+    page,
+    loginPage,
+    shellPage,
+    dashboardPage,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await loginPage.signIn();
+    await shellPage.openDashboard();
+    await dashboardPage.waitForCharts(5);
+
+    const sidebar = page.locator('mat-sidenav.sidebar');
+    const brand = page.locator('.sidebar-brand');
+    const content = page.locator('mat-sidenav-content.crm-content');
+
+    const initialSidebarBox = await sidebar.boundingBox();
+    expect(initialSidebarBox).not.toBeNull();
+    expect(Math.abs(initialSidebarBox!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(initialSidebarBox!.height - 720)).toBeLessThanOrEqual(1);
+
+    const scrollMetrics = await content.evaluate((el) => {
+      el.scrollTop = 500;
+      return {
+        scrollTop: el.scrollTop,
+        windowScrollY: window.scrollY,
+      };
+    });
+    expect(scrollMetrics.scrollTop).toBeGreaterThan(0);
+    expect(scrollMetrics.windowScrollY).toBe(0);
+
+    const scrolledSidebarBox = await sidebar.boundingBox();
+    const brandBox = await brand.boundingBox();
+    const logoutBox = await shellPage.logoutButton.boundingBox();
+    expect(scrolledSidebarBox).not.toBeNull();
+    expect(Math.abs(scrolledSidebarBox!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(scrolledSidebarBox!.height - 720)).toBeLessThanOrEqual(1);
+    expect(brandBox).not.toBeNull();
+    expect(brandBox!.y).toBeGreaterThanOrEqual(0);
+    expect(brandBox!.y + brandBox!.height).toBeLessThanOrEqual(720);
+    expect(logoutBox).not.toBeNull();
+    expect(logoutBox!.y).toBeGreaterThanOrEqual(0);
+    expect(logoutBox!.y + logoutBox!.height).toBeLessThanOrEqual(720);
+
+    await shellPage.openCatalog();
+    const catalogScrollTop = await content.evaluate((el) => el.scrollTop);
+    expect(catalogScrollTop).toBe(0);
+  });
 });

@@ -1,14 +1,27 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
-import { MatSidenav, MatSidenavModule } from '@angular/material/sidenav';
+import { MatSidenav, MatSidenavContent, MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { map } from 'rxjs';
+import {
+  NavigationEnd,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
+import { filter, map } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
 import { BrandMarkComponent } from '../../shared/brand-mark.component';
@@ -190,6 +203,7 @@ export class ShellComponent implements OnInit {
   private readonly store = inject(CrmStoreService);
   private readonly router = inject(Router);
   private readonly breakpointObserver = inject(BreakpointObserver);
+  private readonly sidenavContent = viewChild(MatSidenavContent);
 
   protected readonly isMobile = toSignal(
     this.breakpointObserver
@@ -215,6 +229,17 @@ export class ShellComponent implements OnInit {
   protected readonly archiveCount = computed(
     () => this.store.archivedSales().length + this.store.archivedServices().length,
   );
+
+  constructor() {
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        this.sidenavContent()?.scrollTo({ top: 0, left: 0 });
+      });
+  }
 
   ngOnInit(): void {
     void this.store.loadAll();
