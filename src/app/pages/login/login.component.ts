@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { BrandMarkComponent } from '../../shared/brand-mark.component';
 
 @Component({
   selector: 'app-login',
@@ -17,11 +18,13 @@ import { AuthService } from '../../core/auth.service';
     MatInputModule,
     MatButtonModule,
     MatIconModule,
+    BrandMarkComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="welcome-page">
       <div class="brand-animation" aria-hidden="true">
+        <app-brand-mark [size]="56" />
         <span class="brand-text">Єврокомп CRM</span>
         <span class="brand-underline"></span>
       </div>

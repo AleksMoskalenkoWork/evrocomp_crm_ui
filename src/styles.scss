@@ -316,6 +316,12 @@ a:focus-visible,
   padding-bottom: 3mm;
 }
 
+.a5-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 2.5mm;
+}
+
 .a5-brand {
   font-size: 14pt;
   font-weight: 800;

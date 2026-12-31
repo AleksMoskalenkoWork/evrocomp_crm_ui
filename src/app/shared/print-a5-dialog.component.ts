@@ -12,6 +12,7 @@ import {
 } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { SaleOrder, ServiceOrder } from '../core/models';
+import { BrandMarkComponent } from './brand-mark.component';
 
 export type PrintA5DialogData =
   | { readonly kind: 'sale'; readonly order: SaleOrder }
@@ -29,6 +30,7 @@ export type PrintA5DialogData =
     MatDialogActions,
     MatDialogClose,
     MatIconModule,
+    BrandMarkComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -45,7 +47,10 @@ export type PrintA5DialogData =
           <article class="a5-sheet">
             <header class="a5-header">
               <div>
-                <div class="a5-brand">Єврокомп</div>
+                <div class="a5-brand-row">
+                  <app-brand-mark [size]="30" />
+                  <div class="a5-brand">Єврокомп</div>
+                </div>
                 <div class="a5-company-meta">
                   Компʼютерна техніка та сервісний центр<br>
                   Тел.: +380 (67) 000-00-00 · evrocomp.crm
@@ -160,7 +165,10 @@ export type PrintA5DialogData =
           <article class="a5-sheet">
             <header class="a5-header">
               <div>
-                <div class="a5-brand">Єврокомп Сервіс</div>
+                <div class="a5-brand-row">
+                  <app-brand-mark [size]="30" />
+                  <div class="a5-brand">Єврокомп Сервіс</div>
+                </div>
                 <div class="a5-company-meta">
                   Акт прийому / квитанція ремонту<br>
                   Тел.: +380 (67) 000-00-00 · evrocomp.crm

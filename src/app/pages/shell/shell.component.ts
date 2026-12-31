@@ -11,6 +11,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { map } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
+import { BrandMarkComponent } from '../../shared/brand-mark.component';
 
 @Component({
   selector: 'app-shell',
@@ -24,6 +25,7 @@ import { CrmStoreService } from '../../core/crm-store.service';
     MatIconModule,
     MatButtonModule,
     MatDividerModule,
+    BrandMarkComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -37,6 +39,7 @@ import { CrmStoreService } from '../../core/crm-store.service';
       >
         <div class="sidebar-inner">
           <div class="sidebar-brand">
+            <app-brand-mark [size]="34" />
             <span class="sidebar-logo">Єврокомп</span>
             <span class="sidebar-tag">CRM</span>
           </div>
@@ -155,6 +158,7 @@ import { CrmStoreService } from '../../core/crm-store.service';
             >
               <mat-icon aria-hidden="true">menu</mat-icon>
             </button>
+            <app-brand-mark class="mobile-brand-mark" [size]="28" />
             <span class="mobile-title">Єврокомп CRM</span>
           </mat-toolbar>
         }
