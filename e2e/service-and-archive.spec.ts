@@ -47,9 +47,17 @@ test.describe('Service orders and archive management', () => {
 
     const printDialog = page.getByRole('dialog');
     await expect(
-      printDialog.getByRole('heading', { name: 'Друк документа (формат A5)' }),
+      printDialog.getByRole('heading', { name: 'Друк документа (A4 — 2 × A5)' }),
     ).toBeVisible();
-    await expect(printDialog.getByText('Іваненко Марія')).toBeVisible();
+    await expect(printDialog.locator('article.a5-sheet')).toHaveCount(2);
+    for (const [copyId, copyLabel] of [
+      ['customer', 'Примірник замовника'],
+      ['seller', 'Примірник продавця'],
+    ] as const) {
+      const copy = printDialog.locator(`article.a5-sheet[data-copy="${copyId}"]`);
+      await expect(copy).toContainText(copyLabel);
+      await expect(copy.getByText('Іваненко Марія')).toBeVisible();
+    }
     await printDialog.getByRole('button', { name: 'Закрити' }).click();
 
     await servicePage.filterByStatus('Прийнято');
@@ -81,8 +89,17 @@ test.describe('Service orders and archive management', () => {
     await expect(archivePage.row(/Іваненко Марія/)).toBeVisible();
 
     await page.getByRole('button', { name: 'Друк документа С-2026-003' }).click();
-    await expect(page.getByRole('dialog').getByText('Заміна розʼєму живлення')).toBeVisible();
-    await page.getByRole('dialog').getByRole('button', { name: 'Закрити' }).click();
+    const archivePrintDialog = page.getByRole('dialog');
+    await expect(archivePrintDialog.locator('article.a5-sheet')).toHaveCount(2);
+    for (const [copyId, copyLabel] of [
+      ['customer', 'Примірник замовника'],
+      ['seller', 'Примірник продавця'],
+    ] as const) {
+      const copy = archivePrintDialog.locator(`article.a5-sheet[data-copy="${copyId}"]`);
+      await expect(copy).toContainText(copyLabel);
+      await expect(copy.getByText('Заміна розʼєму живлення')).toBeVisible();
+    }
+    await archivePrintDialog.getByRole('button', { name: 'Закрити' }).click();
 
     // Search + reset filters in Archive.
     await archivePage.searchInput.fill('НемаєТакого');

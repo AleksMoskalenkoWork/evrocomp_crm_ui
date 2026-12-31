@@ -38,7 +38,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
       <div class="page-header">
         <div>
           <h1 class="page-title">Продажі</h1>
-          <p class="page-subtitle">Оформлення замовлень, контроль оплати та друк товарного чеку A5</p>
+          <p class="page-subtitle">Оформлення замовлень, контроль оплати та друк товарного чеку (2 × A5 на A4)</p>
         </div>
         @if (canCreate()) {
           <button mat-flat-button type="button" (click)="openCreateModal()">
@@ -194,7 +194,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
                   <button
                     mat-icon-button
                     type="button"
-                    matTooltip="Друк A5"
+                    matTooltip="Друк A4 (2 × A5)"
                     [attr.aria-label]="'Друк чеку ' + order.number"
                     (click)="openPrint(order)"
                   >

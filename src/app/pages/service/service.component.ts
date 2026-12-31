@@ -42,7 +42,7 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
       <div class="page-header">
         <div>
           <h1 class="page-title">Сервіс</h1>
-          <p class="page-subtitle">Облік ремонтів, діагностики, статусів та друк квитанцій A5</p>
+          <p class="page-subtitle">Облік ремонтів, діагностики, статусів та друк квитанцій (2 × A5 на A4)</p>
         </div>
         @if (canCreate()) {
           <button mat-flat-button type="button" (click)="openCreateModal()">
@@ -195,7 +195,7 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
                   <button
                     mat-icon-button
                     type="button"
-                    matTooltip="Друк A5"
+                    matTooltip="Друк A4 (2 × A5)"
                     [attr.aria-label]="'Друк квитанції ' + srv.number"
                     (click)="openPrint(srv)"
                   >

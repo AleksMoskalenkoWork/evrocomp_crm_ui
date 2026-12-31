@@ -180,9 +180,17 @@ test.describe('Sales and A5 print preview', () => {
 
     const printDialog = page.getByRole('dialog');
     await expect(
-      printDialog.getByRole('heading', { name: 'Друк документа (формат A5)' }),
+      printDialog.getByRole('heading', { name: 'Друк документа (A4 — 2 × A5)' }),
     ).toBeVisible();
-    await expect(printDialog.getByText('Клієнт', { exact: true }).locator('..')).toContainText('—');
+    await expect(printDialog.locator('article.a5-sheet')).toHaveCount(2);
+    for (const [copyId, copyLabel] of [
+      ['customer', 'Примірник замовника'],
+      ['seller', 'Примірник продавця'],
+    ] as const) {
+      const copy = printDialog.locator(`article.a5-sheet[data-copy="${copyId}"]`);
+      await expect(copy).toContainText(copyLabel);
+      await expect(copy.getByText('Клієнт', { exact: true }).locator('..')).toContainText('—');
+    }
     await printDialog.getByRole('button', { name: 'Закрити' }).click();
     await expect(printDialog).toBeHidden();
 
@@ -216,15 +224,44 @@ test.describe('Sales and A5 print preview', () => {
 
     const printDialog = page.getByRole('dialog');
     await expect(
-      printDialog.getByRole('heading', { name: 'Друк документа (формат A5)' }),
+      printDialog.getByRole('heading', { name: 'Друк документа (A4 — 2 × A5)' }),
     ).toBeVisible();
-    await expect(printDialog.getByText('Петренко Іван')).toBeVisible();
-    await expect(printDialog.getByText('Сума без знижки:').locator('..')).toContainText(
-      /7[,\s]780 грн/,
-    );
-    await expect(printDialog.getByText('Разом до сплати:').locator('..')).toContainText(
-      /7[,\s]690 грн/,
-    );
+    await expect(printDialog.locator('article.a5-sheet')).toHaveCount(2);
+    for (const [copyId, copyLabel] of [
+      ['customer', 'Примірник замовника'],
+      ['seller', 'Примірник продавця'],
+    ] as const) {
+      const copy = printDialog.locator(`article.a5-sheet[data-copy="${copyId}"]`);
+      await expect(copy).toContainText(copyLabel);
+      await expect(copy.getByText('Петренко Іван')).toBeVisible();
+      await expect(copy.getByText('Сума без знижки:').locator('..')).toContainText(
+        /7[,\s]780 грн/,
+      );
+      await expect(copy.getByText('Разом до сплати:').locator('..')).toContainText(
+        /7[,\s]690 грн/,
+      );
+    }
+
+    // Verify print media renders both copies side by side on a single A4 landscape page and hides app chrome.
+    await page.emulateMedia({ media: 'print' });
+    const a4Sheet = printDialog.locator('.a4-sheet');
+    const customerCopy = printDialog.locator('article.a5-sheet[data-copy="customer"]');
+    const sellerCopy = printDialog.locator('article.a5-sheet[data-copy="seller"]');
+    await expect(page.locator('app-root')).toBeHidden();
+    await expect(customerCopy).toBeVisible();
+    await expect(sellerCopy).toBeVisible();
+    await expect(printDialog.locator('.no-print').first()).toBeHidden();
+    const a4Box = await a4Sheet.boundingBox();
+    const customerBox = await customerCopy.boundingBox();
+    const sellerBox = await sellerCopy.boundingBox();
+    expect(a4Box).not.toBeNull();
+    expect(a4Box!.height).toBeLessThanOrEqual(756);
+    expect(customerBox).not.toBeNull();
+    expect(sellerBox).not.toBeNull();
+    expect(sellerBox!.x).toBeGreaterThan(customerBox!.x);
+    expect(Math.abs(sellerBox!.y - customerBox!.y)).toBeLessThan(5);
+    await page.emulateMedia({ media: 'screen' });
+
     await printDialog.getByRole('button', { name: 'Закрити' }).click();
     await expect(printDialog).toBeHidden();
 

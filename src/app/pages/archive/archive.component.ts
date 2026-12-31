@@ -68,7 +68,7 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
         <div>
           <h1 class="page-title">Архів замовлень</h1>
           <p class="page-subtitle">
-            Історія завершених продажів та сервісних заявок із можливістю повторного друку A5
+            Історія завершених продажів та сервісних заявок із можливістю повторного друку (2 × A5 на A4)
           </p>
         </div>
       </div>
@@ -207,7 +207,7 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
                   <button
                     mat-icon-button
                     type="button"
-                    matTooltip="Друк A5"
+                    matTooltip="Друк A4 (2 × A5)"
                     [attr.aria-label]="'Друк документа ' + row.number"
                     (click)="openPrint(row)"
                   >
