@@ -9,6 +9,10 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
+import {
+  MatAutocompleteModule,
+  MatAutocompleteTrigger,
+} from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import {
@@ -39,6 +43,7 @@ import { NotificationService } from '../../core/notification.service';
   imports: [
     DecimalPipe,
     ReactiveFormsModule,
+    MatAutocompleteModule,
     MatButtonModule,
     MatCardModule,
     MatDialogTitle,
@@ -60,6 +65,31 @@ import { NotificationService } from '../../core/notification.service';
 
     .qty-field {
       width: 96px;
+    }
+
+    .product-picker-actions {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .product-option {
+      display: flex;
+      flex-direction: column;
+      padding: 0.2rem 0;
+      line-height: 1.3;
+    }
+
+    .product-option-title {
+      font-weight: 500;
+      color: var(--mat-sys-on-surface);
+    }
+
+    .product-option-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      font-size: 0.8125rem;
+      color: var(--mat-sys-on-surface-variant);
     }
 
     .notes-field {
@@ -156,27 +186,81 @@ import { NotificationService } from '../../core/notification.service';
 
         <mat-card appearance="outlined" class="cart-card">
           <div class="toolbar">
-            <mat-form-field class="toolbar-search" subscriptSizing="dynamic">
+            <mat-form-field class="toolbar-search" subscriptSizing="dynamic" floatLabel="always">
               <mat-label>Оберіть товар з каталогу</mat-label>
-              <mat-select
-                [value]="selectedProductId()"
-                (valueChange)="selectedProductId.set($event)"
+              <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+              <input
+                #productInput
+                #productAutoTrigger="matAutocompleteTrigger"
+                matInput
+                type="text"
+                placeholder="Назва, артикул або категорія..."
+                [formControl]="productSearchControl"
+                [matAutocomplete]="productAuto"
+                (keydown.enter)="$event.preventDefault()"
               >
-                <mat-option value="">Оберіть товар...</mat-option>
-                @for (product of products(); track product.id) {
-                  <mat-option
-                    [value]="product.id"
-                    [disabled]="getRemainingStock(product) <= 0"
+              <span matSuffix class="product-picker-actions">
+                @if (hasProductInput()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    aria-label="Очистити вибір товару"
+                    (mousedown)="$event.preventDefault()"
+                    (click)="clearProductSelection($event, productInput, productAutoTrigger)"
                   >
-                    {{ product.name || product.sku || 'Без назви' }} — {{ product.price | number: '1.0-0' }} грн
-                    @if (getRemainingStock(product) > 0) {
-                      (доступно: {{ getRemainingStock(product) }})
+                    <mat-icon aria-hidden="true">close</mat-icon>
+                  </button>
+                }
+                <button
+                  mat-icon-button
+                  type="button"
+                  [attr.aria-label]="
+                    productPanelOpen() ? 'Сховати список товарів' : 'Показати список товарів'
+                  "
+                  (mousedown)="$event.preventDefault()"
+                  (click)="toggleProductPanel($event, productInput, productAutoTrigger)"
+                >
+                  <mat-icon aria-hidden="true">
+                    {{ productPanelOpen() ? 'arrow_drop_up' : 'arrow_drop_down' }}
+                  </mat-icon>
+                </button>
+              </span>
+              <mat-autocomplete
+                #productAuto="matAutocomplete"
+                [displayWith]="displayProduct"
+                autoActiveFirstOption
+                (opened)="productPanelOpen.set(true)"
+                (closed)="productPanelOpen.set(false)"
+              >
+                @for (product of filteredProducts(); track product.id) {
+                  @let remaining = getRemainingStock(product);
+                  <mat-option [value]="product" [disabled]="remaining <= 0">
+                    <div class="product-option">
+                      <span class="product-option-title">
+                        {{ getProductDisplayName(product) }} — {{ product.price | number: '1.0-0' }} грн
+                      </span>
+                      <span class="product-option-meta">
+                        @if (product.sku) {
+                          <span>Арт.: {{ product.sku }} ·</span>
+                        }
+                        @if (remaining > 0) {
+                          <span>доступно: {{ remaining }}</span>
+                        } @else {
+                          <span>немає в наявності</span>
+                        }
+                      </span>
+                    </div>
+                  </mat-option>
+                } @empty {
+                  <mat-option disabled>
+                    @if (products().length === 0) {
+                      У каталозі немає товарів
                     } @else {
-                      (немає в наявності)
+                      Товарів за запитом «{{ productSearchQuery() }}» не знайдено
                     }
                   </mat-option>
                 }
-              </mat-select>
+              </mat-autocomplete>
             </mat-form-field>
 
             <mat-form-field class="qty-field" subscriptSizing="dynamic">
@@ -348,7 +432,11 @@ export class SaleDialogComponent {
     'actions',
   ];
 
-  protected readonly selectedProductId = signal('');
+  protected readonly productSearchControl = this.fb.nonNullable.control<Product | string>('');
+  private readonly productSearchValue = toSignal(this.productSearchControl.valueChanges, {
+    initialValue: '',
+  });
+  protected readonly productPanelOpen = signal(false);
   protected readonly selectedQty = signal(1);
   protected readonly cartItems = signal<readonly SaleItem[]>([]);
 
@@ -382,9 +470,40 @@ export class SaleDialogComponent {
     initialValue: 0,
   });
 
-  protected readonly selectedProduct = computed<Product | null>(
-    () => this.products().find((p) => p.id === this.selectedProductId()) ?? null,
-  );
+  protected readonly displayProduct = (value: Product | string | null): string =>
+    this.isProduct(value) ? this.getProductDisplayName(value) : (value ?? '');
+
+  protected readonly productSearchQuery = computed<string>(() => {
+    const value = this.productSearchValue();
+    return typeof value === 'string' ? value.trim() : '';
+  });
+
+  protected readonly hasProductInput = computed<boolean>(() => {
+    const value = this.productSearchValue();
+    return this.isProduct(value) || value.length > 0;
+  });
+
+  protected readonly selectedProduct = computed<Product | null>(() => {
+    const value = this.productSearchValue();
+    if (!this.isProduct(value)) {
+      return null;
+    }
+    return this.products().find((p) => p.id === value.id) ?? null;
+  });
+
+  protected readonly filteredProducts = computed<readonly Product[]>(() => {
+    const query = this.productSearchQuery().toLowerCase();
+    if (!query) {
+      return this.products();
+    }
+    const tokens = query.split(/\s+/).filter(Boolean);
+    return this.products().filter((product) => {
+      const searchable = [product.name, product.sku, product.category, product.description]
+        .join(' ')
+        .toLowerCase();
+      return tokens.every((token) => searchable.includes(token));
+    });
+  });
 
   protected readonly selectedAvailableStock = computed(() => {
     const product = this.selectedProduct();
@@ -418,6 +537,39 @@ export class SaleDialogComponent {
   protected readonly cartTotal = computed(() =>
     Math.max(0, this.cartSubtotal() - this.effectiveDiscount()),
   );
+
+  private isProduct(value: Product | string | null | undefined): value is Product {
+    return typeof value === 'object' && value !== null;
+  }
+
+  protected getProductDisplayName(product: Pick<Product, 'name' | 'sku'>): string {
+    return product.name || product.sku || 'Без назви';
+  }
+
+  protected clearProductSelection(
+    event: Event,
+    input: HTMLInputElement,
+    trigger: MatAutocompleteTrigger,
+  ): void {
+    event.stopPropagation();
+    this.productSearchControl.setValue('');
+    input.focus();
+    trigger.openPanel();
+  }
+
+  protected toggleProductPanel(
+    event: Event,
+    input: HTMLInputElement,
+    trigger: MatAutocompleteTrigger,
+  ): void {
+    event.stopPropagation();
+    if (trigger.panelOpen) {
+      trigger.closePanel();
+    } else {
+      input.focus();
+      trigger.openPanel();
+    }
+  }
 
   protected getRemainingStock(product: Product): number {
     const qtyInCart = this.cartItems()
@@ -453,7 +605,7 @@ export class SaleDialogComponent {
         ...items,
         {
           productId: product.id,
-          productName: product.name || product.sku || 'Без назви',
+          productName: this.getProductDisplayName(product),
           sku: product.sku,
           qty,
           price: product.price,
@@ -461,7 +613,7 @@ export class SaleDialogComponent {
         },
       ];
     });
-    this.selectedProductId.set('');
+    this.productSearchControl.setValue('');
     this.selectedQty.set(1);
     this.syncDiscountValidity();
   }

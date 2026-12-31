@@ -40,6 +40,11 @@ test.describe('WCAG AA accessibility checks', () => {
     await expect(saleDialog).toBeVisible();
     await checkA11y();
 
+    await saleDialog.getByRole('combobox', { name: 'Оберіть товар з каталогу' }).click();
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await checkA11y();
+    await page.keyboard.press('Escape');
+
     await saleDialog.getByRole('button', { name: 'Скасувати' }).click();
     await page.getByRole('button', { name: 'Друк чеку П-2026-001' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();

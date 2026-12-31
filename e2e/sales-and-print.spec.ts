@@ -72,6 +72,95 @@ test.describe('Sales and A5 print preview', () => {
     await expect(saleDialog.getByRole('button', { name: 'Оформити продаж' })).toBeDisabled();
   });
 
+  test('supports searching and browsing catalog products in the sale dialog', async ({
+    page,
+    loginPage,
+    shellPage,
+    salesPage,
+    seedCrmData,
+  }) => {
+    await seedCrmData({
+      products: [
+        {
+          id: 'p-ssd',
+          sku: 'SSD-980',
+          name: 'SSD Samsung 980 NVMe 1TB',
+          category: 'Комплектуючі',
+          price: 3890,
+          stock: 5,
+          warranty_months: 36,
+          description: 'PCIe 3.0',
+        },
+        {
+          id: 'p-mouse',
+          sku: 'MSE-185',
+          name: 'Миша Logitech M185 Wireless',
+          category: 'Периферія',
+          price: 599,
+          stock: 4,
+          warranty_months: 24,
+          description: 'Бездротова миша',
+        },
+        {
+          id: 'p-cable',
+          sku: 'CBL-002',
+          name: 'Кабель HDMI 2m',
+          category: 'Кабелі та адаптери',
+          price: 300,
+          stock: 2,
+          warranty_months: 12,
+          description: 'HDMI 2.1',
+        },
+      ],
+      sales: [],
+      services: [],
+    });
+
+    await loginPage.signIn();
+    await shellPage.openSales();
+
+    const saleDialog = await salesPage.openCreateDialog();
+    const productCombobox = saleDialog.getByRole('combobox', {
+      name: 'Оберіть товар з каталогу',
+    });
+
+    // Opening the combobox displays the full dropdown list.
+    await productCombobox.click();
+    await expect(page.getByRole('option')).toHaveCount(3);
+
+    // Search by product name filters options.
+    await productCombobox.fill('Logitech');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await expect(page.getByRole('option', { name: /Миша Logitech M185 Wireless/ })).toBeVisible();
+
+    // Search by SKU filters options.
+    await productCombobox.fill('CBL-002');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await expect(page.getByRole('option', { name: /Кабель HDMI 2m/ })).toBeVisible();
+
+    // Non-matching query displays empty message and keeps Add disabled.
+    await productCombobox.fill('НеіснуючийТоварXYZ');
+    await expect(
+      page.getByRole('option', { name: /Товарів за запитом «НеіснуючийТоварXYZ» не знайдено/ }),
+    ).toBeVisible();
+    await expect(saleDialog.getByRole('button', { name: 'Додати' })).toBeDisabled();
+
+    // Clearing the input shows all options again.
+    await saleDialog.getByRole('button', { name: 'Очистити вибір товару' }).click();
+    await expect(productCombobox).toHaveValue('');
+    await expect(page.getByRole('option')).toHaveCount(3);
+
+    // Selecting a searched product and adding it puts it in the cart and clears the input.
+    await salesPage.searchAndSelectProductInDialog(
+      saleDialog,
+      'SSD-980',
+      /SSD Samsung 980 NVMe 1TB/,
+    );
+    await saleDialog.getByRole('button', { name: 'Додати' }).click();
+    await expect(productCombobox).toHaveValue('');
+    await expect(saleDialog.getByRole('row', { name: /SSD Samsung 980 NVMe 1TB/ })).toBeVisible();
+  });
+
   test('allows creating a sale without customer name', async ({
     page,
     loginPage,

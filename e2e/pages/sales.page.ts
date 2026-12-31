@@ -33,6 +33,16 @@ export class SalesPage {
     await this.page.getByRole('option', { name: namePattern }).click();
   }
 
+  async searchAndSelectProductInDialog(
+    dialog: Locator,
+    query: string,
+    namePattern: string | RegExp,
+  ): Promise<void> {
+    const combobox = dialog.getByRole('combobox', { name: 'Оберіть товар з каталогу' });
+    await combobox.fill(query);
+    await this.page.getByRole('option', { name: namePattern }).click();
+  }
+
   async filterByStatus(status: string): Promise<void> {
     await this.statusFilter.click();
     await this.page.getByRole('option', { name: status }).click();
