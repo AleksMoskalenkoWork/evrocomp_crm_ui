@@ -7,7 +7,7 @@ import {
   provideRouter,
 } from '@angular/router';
 import { vi } from 'vitest';
-import { authGuard, guestGuard, permissionGuard } from './auth.guard';
+import { anyPermissionGuard, authGuard, guestGuard, permissionGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 import { PermissionKey } from './permissions';
 
@@ -68,6 +68,41 @@ describe('auth guards', () => {
     expect(denied).toBeInstanceOf(UrlTree);
     if (denied instanceof UrlTree) {
       expect(router.serializeUrl(denied)).toBe('/crm/sales');
+    }
+  });
+
+  it('allows access in anyPermissionGuard when at least one permission is granted', async () => {
+    setupAuth({ authenticated: true, perms: ['service.view'] });
+
+    const allowed = await TestBed.runInInjectionContext(() =>
+      anyPermissionGuard(['sales.view', 'service.view'])(mockRoute, mockState),
+    );
+    expect(allowed).toBe(true);
+  });
+
+  it('redirects in anyPermissionGuard when no permission matches or user is unauthenticated', async () => {
+    setupAuth({ authenticated: true, perms: ['catalog.view'] });
+    const router = TestBed.inject(Router);
+
+    const denied = await TestBed.runInInjectionContext(() =>
+      anyPermissionGuard(['sales.view', 'service.view'])(mockRoute, mockState),
+    );
+    expect(denied).toBeInstanceOf(UrlTree);
+    if (denied instanceof UrlTree) {
+      expect(router.serializeUrl(denied)).toBe('/crm/account');
+    }
+  });
+
+  it('redirects unauthenticated users to login in anyPermissionGuard', async () => {
+    setupAuth({ authenticated: false });
+    const router = TestBed.inject(Router);
+
+    const denied = await TestBed.runInInjectionContext(() =>
+      anyPermissionGuard(['sales.view', 'service.view'])(mockRoute, mockState),
+    );
+    expect(denied).toBeInstanceOf(UrlTree);
+    if (denied instanceof UrlTree) {
+      expect(router.serializeUrl(denied)).toBe('/');
     }
   });
 });

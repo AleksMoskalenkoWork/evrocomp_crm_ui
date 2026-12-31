@@ -1,6 +1,7 @@
 import { Locator, Page, expect } from '@playwright/test';
 
 export class ShellPage {
+  readonly dashboardLink: Locator;
   readonly catalogLink: Locator;
   readonly salesLink: Locator;
   readonly serviceLink: Locator;
@@ -11,6 +12,7 @@ export class ShellPage {
   readonly mobileMenuButton: Locator;
 
   constructor(private readonly page: Page) {
+    this.dashboardLink = page.getByRole('link', { name: /Дашборд/ });
     this.catalogLink = page.getByRole('link', { name: /Каталог товарів/ });
     this.salesLink = page.getByRole('link', { name: /Продажі/ });
     this.serviceLink = page.getByRole('link', { name: /Сервіс/ });
@@ -19,6 +21,12 @@ export class ShellPage {
     this.accountLink = page.getByRole('link', { name: /Мій акаунт/ });
     this.logoutButton = page.getByRole('button', { name: 'Вийти' });
     this.mobileMenuButton = page.getByRole('button', { name: 'Відкрити меню навігації' });
+  }
+
+  async openDashboard(): Promise<void> {
+    await this.dashboardLink.click();
+    await expect(this.page).toHaveURL(/\/crm\/dashboard$/);
+    await expect(this.page.getByRole('heading', { name: 'Дашборд' })).toBeVisible();
   }
 
   async openCatalog(): Promise<void> {

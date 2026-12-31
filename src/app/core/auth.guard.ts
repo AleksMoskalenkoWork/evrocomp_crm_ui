@@ -40,3 +40,18 @@ export function permissionGuard(permission: PermissionKey): CanActivateFn {
     return router.createUrlTree([auth.firstAllowedRoute()]);
   };
 }
+
+export function anyPermissionGuard(permissions: readonly PermissionKey[]): CanActivateFn {
+  return async () => {
+    const auth = inject(AuthService);
+    const router = inject(Router);
+    await auth.waitUntilInitialized();
+    if (!auth.isAuthenticated()) {
+      return router.createUrlTree(['/']);
+    }
+    if (permissions.some((permission) => auth.hasPermission(permission))) {
+      return true;
+    }
+    return router.createUrlTree([auth.firstAllowedRoute()]);
+  };
+}

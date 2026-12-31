@@ -783,6 +783,31 @@ export async function installSupabaseMock(
       if (state.services) {
         services.splice(0, services.length, ...(state.services as MockService[]).map((s) => ({ ...s })));
       }
+      if (state.users) {
+        for (const u of state.users) {
+          const email = u.email ?? `user${++seq}@evrocomp.ua`;
+          const existingIdx = users.findIndex((existing) => existing.email === email);
+          const nextUser: MockUser = {
+            id: u.id ?? `u-${++seq}`,
+            email,
+            password: u.password ?? '111111',
+            first_name: u.first_name ?? '',
+            last_name: u.last_name ?? '',
+            role: u.role ?? 'staff',
+            is_active: u.is_active ?? true,
+            created_at: u.created_at ?? new Date().toISOString(),
+            updated_at: u.updated_at ?? new Date().toISOString(),
+          };
+          if (existingIdx >= 0) {
+            users[existingIdx] = nextUser;
+          } else {
+            users.push(nextUser);
+          }
+        }
+      }
+      if (state.overrides) {
+        overrides.splice(0, overrides.length, ...state.overrides);
+      }
     },
   };
 }

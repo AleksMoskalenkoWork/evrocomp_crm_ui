@@ -23,6 +23,6 @@ export class LoginPage {
     await this.emailInput.fill(email);
     await this.passwordInput.fill(password);
     await this.submitButton.click();
-    await expect(this.page).toHaveURL(/\/crm\/(catalog|sales|service|archive|admin|account)$/);
+    await expect(this.page).toHaveURL(/\/crm\/(dashboard|catalog|sales|service|archive|admin|account)$/);
   }
 }

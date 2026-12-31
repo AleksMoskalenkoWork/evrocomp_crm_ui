@@ -95,6 +95,27 @@ test.describe('WCAG AA accessibility checks', () => {
     await checkA11y();
   });
 
+  test('dashboard page passes AXE WCAG AA checks on desktop and mobile', async ({
+    page,
+    loginPage,
+    shellPage,
+    dashboardPage,
+    checkA11y,
+  }) => {
+    await loginPage.signIn();
+    await shellPage.openDashboard();
+    await dashboardPage.waitForCharts(5);
+    await checkA11y();
+
+    await dashboardPage.yearToggle.click();
+    await dashboardPage.waitForCharts(5);
+    await checkA11y();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await dashboardPage.waitForCharts(5);
+    await checkA11y();
+  });
+
   test('mobile viewport passes AXE WCAG AA checks', async ({ page, loginPage, checkA11y }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await loginPage.signIn();

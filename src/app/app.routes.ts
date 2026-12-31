@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import {
+  anyPermissionGuard,
   authGuard,
   defaultCrmRedirectGuard,
   guestGuard,
@@ -30,6 +31,12 @@ export const routes: Routes = [
         pathMatch: 'full',
         canActivate: [defaultCrmRedirectGuard],
         children: [],
+      },
+      {
+        path: 'dashboard',
+        canActivate: [anyPermissionGuard(['sales.view', 'service.view'])],
+        loadComponent: () =>
+          import('./pages/dashboard/dashboard.component').then((m) => m.DashboardComponent),
       },
       {
         path: 'catalog',

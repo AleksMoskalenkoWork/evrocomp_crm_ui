@@ -48,6 +48,20 @@ import { BrandMarkComponent } from '../../shared/brand-mark.component';
 
           <nav aria-label="Головна навігація CRM">
             <mat-nav-list>
+              @if (canViewDashboard()) {
+                <a
+                  mat-list-item
+                  routerLink="/crm/dashboard"
+                  routerLinkActive
+                  #dashboardRla="routerLinkActive"
+                  [activated]="dashboardRla.isActive"
+                  (click)="closeSidenavOnMobile(sidenav)"
+                >
+                  <mat-icon matListItemIcon aria-hidden="true">dashboard</mat-icon>
+                  <span matListItemTitle>Дашборд</span>
+                </a>
+              }
+
               @if (canViewCatalog()) {
                 <a
                   mat-list-item
@@ -186,6 +200,9 @@ export class ShellComponent implements OnInit {
 
   protected readonly currentUser = this.auth.displayName;
   protected readonly roleLabel = this.auth.roleLabel;
+  protected readonly canViewDashboard = computed(
+    () => this.auth.hasPermission('sales.view') || this.auth.hasPermission('service.view'),
+  );
   protected readonly canViewCatalog = computed(() => this.auth.hasPermission('catalog.view'));
   protected readonly canViewSales = computed(() => this.auth.hasPermission('sales.view'));
   protected readonly canViewService = computed(() => this.auth.hasPermission('service.view'));

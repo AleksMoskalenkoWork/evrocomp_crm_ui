@@ -56,12 +56,15 @@ test.describe('Authentication and navigation', () => {
   }) => {
     await loginPage.signIn();
 
+    await expect(shellPage.dashboardLink).toBeVisible();
+    await expect(shellPage.catalogLink).toBeVisible();
     await expect(shellPage.catalogLink).toContainText('6');
     await expect(shellPage.salesLink).toContainText('1');
     await expect(shellPage.serviceLink).toContainText('1');
     await expect(shellPage.archiveLink).toContainText('2');
     await expect(shellPage.adminLink).toBeVisible();
 
+    await shellPage.openDashboard();
     await shellPage.openSales();
     await shellPage.openService();
     await shellPage.openArchive();

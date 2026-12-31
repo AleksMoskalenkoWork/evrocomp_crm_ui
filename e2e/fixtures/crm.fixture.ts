@@ -7,6 +7,7 @@ import {
 } from '../helpers/test-data';
 import { ArchivePage } from '../pages/archive.page';
 import { CatalogPage } from '../pages/catalog.page';
+import { DashboardPage } from '../pages/dashboard.page';
 import { LoginPage } from '../pages/login.page';
 import { SalesPage } from '../pages/sales.page';
 import { ServicePage } from '../pages/service.page';
@@ -16,6 +17,7 @@ interface CrmFixtures {
   readonly mockDb: MockSupabaseController;
   readonly loginPage: LoginPage;
   readonly shellPage: ShellPage;
+  readonly dashboardPage: DashboardPage;
   readonly catalogPage: CatalogPage;
   readonly salesPage: SalesPage;
   readonly servicePage: ServicePage;
@@ -37,6 +39,9 @@ export const test = base.extend<CrmFixtures>({
   },
   shellPage: async ({ page }, use) => {
     await use(new ShellPage(page));
+  },
+  dashboardPage: async ({ page }, use) => {
+    await use(new DashboardPage(page));
   },
   catalogPage: async ({ page }, use) => {
     await use(new CatalogPage(page));
