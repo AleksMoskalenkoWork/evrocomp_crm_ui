@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from './auth.service';
+import { extractErrorMessage, isRecord } from './error-utils';
 import {
   ActiveSaleStatus,
   ActiveServiceStatus,
@@ -22,140 +23,117 @@ import {
 } from './models';
 import { SupabaseService } from './supabase.service';
 
-interface ProductRow {
-  readonly id: string;
-  readonly sku: string;
-  readonly name: string;
-  readonly category: string;
-  readonly cost_price: number | string;
-  readonly price: number | string;
-  readonly stock: number;
-  readonly warranty_months: number;
-  readonly description: string;
+function readString(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  return typeof value === 'string' ? value : '';
 }
 
-interface SaleItemRow {
-  readonly product_id: string | null;
-  readonly product_name: string;
-  readonly sku: string;
-  readonly qty: number;
-  readonly price: number | string;
-  readonly warranty_months: number;
+function readNullableString(record: Record<string, unknown>, key: string): string | null {
+  const value = record[key];
+  return typeof value === 'string' ? value : null;
 }
 
-interface SaleRow {
-  readonly id: string;
-  readonly number: string;
-  readonly created_at: string;
-  readonly customer_name: string;
-  readonly customer_phone: string;
-  readonly payment_method: string;
-  readonly status: string;
-  readonly previous_status: string | null;
-  readonly discount: number | string;
-  readonly total: number | string;
-  readonly notes: string;
-  readonly sale_items?: readonly SaleItemRow[];
+function readNumber(record: Record<string, unknown>, key: string): number {
+  const value = record[key];
+  if (typeof value === 'number' || typeof value === 'string') {
+    const num = Number(value);
+    return Number.isFinite(num) ? num : 0;
+  }
+  return 0;
 }
 
-interface ServiceRow {
-  readonly id: string;
-  readonly number: string;
-  readonly created_at: string;
-  readonly customer_name: string;
-  readonly customer_phone: string;
-  readonly device_type: string;
-  readonly device_model: string;
-  readonly serial_number: string;
-  readonly issue_description: string;
-  readonly diagnostics: string;
-  readonly work_done: string;
-  readonly estimated_cost: number | string;
-  readonly status: string;
-  readonly previous_status: string | null;
-  readonly technician: string;
-}
-
-function toNumber(value: number | string | null | undefined): number {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : 0;
-}
-
-function mapProductRow(row: ProductRow): Product {
+function mapProductRow(row: unknown): Product {
+  if (!isRecord(row)) {
+    throw new Error('Некоректний формат даних товару.');
+  }
+  const rawCategory = readString(row, 'category');
   const category: ProductCategory | '' =
-    row.category === '' || !isProductCategory(row.category) ? '' : row.category;
+    rawCategory === '' || !isProductCategory(rawCategory) ? '' : rawCategory;
   return {
-    id: row.id,
-    sku: row.sku ?? '',
-    name: row.name ?? '',
+    id: readString(row, 'id'),
+    sku: readString(row, 'sku'),
+    name: readString(row, 'name'),
     category,
-    costPrice: Math.max(0, toNumber(row.cost_price)),
-    price: Math.max(0, toNumber(row.price)),
-    stock: Math.max(0, Math.floor(toNumber(row.stock))),
-    warrantyMonths: Math.max(0, Math.floor(toNumber(row.warranty_months))),
-    description: row.description ?? '',
+    costPrice: Math.max(0, readNumber(row, 'cost_price')),
+    price: Math.max(0, readNumber(row, 'price')),
+    stock: Math.max(0, Math.floor(readNumber(row, 'stock'))),
+    warrantyMonths: Math.max(0, Math.floor(readNumber(row, 'warranty_months'))),
+    description: readString(row, 'description'),
   };
 }
 
-function mapSaleItemRow(row: SaleItemRow): SaleItem {
+function mapSaleItemRow(row: unknown): SaleItem {
+  if (!isRecord(row)) {
+    throw new Error('Некоректний формат позиції продажу.');
+  }
   return {
-    productId: row.product_id ?? '',
-    productName: row.product_name ?? '',
-    sku: row.sku ?? '',
-    qty: Math.max(0, Math.floor(toNumber(row.qty))),
-    price: Math.max(0, toNumber(row.price)),
-    warrantyMonths: Math.max(0, Math.floor(toNumber(row.warranty_months))),
+    productId: readString(row, 'product_id'),
+    productName: readString(row, 'product_name'),
+    sku: readString(row, 'sku'),
+    qty: Math.max(0, Math.floor(readNumber(row, 'qty'))),
+    price: Math.max(0, readNumber(row, 'price')),
+    warrantyMonths: Math.max(0, Math.floor(readNumber(row, 'warranty_months'))),
   };
 }
 
-function mapSaleRow(row: SaleRow): SaleOrder {
-  const paymentMethod: PaymentMethod = isPaymentMethod(row.payment_method)
-    ? row.payment_method
+function mapSaleRow(row: unknown): SaleOrder {
+  if (!isRecord(row)) {
+    throw new Error('Некоректний формат даних продажу.');
+  }
+  const rawPaymentMethod = readString(row, 'payment_method');
+  const paymentMethod: PaymentMethod = isPaymentMethod(rawPaymentMethod)
+    ? rawPaymentMethod
     : 'Готівка';
-  const status: SaleStatus = isSaleStatus(row.status) ? row.status : 'Нове';
+  const rawStatus = readString(row, 'status');
+  const status: SaleStatus = isSaleStatus(rawStatus) ? rawStatus : 'Нове';
+  const rawPreviousStatus = readNullableString(row, 'previous_status');
   const previousStatus: ActiveSaleStatus | undefined =
-    row.previous_status && isActiveSaleStatus(row.previous_status)
-      ? row.previous_status
-      : undefined;
+    rawPreviousStatus && isActiveSaleStatus(rawPreviousStatus) ? rawPreviousStatus : undefined;
+  const rawItems = row['sale_items'];
+  const items = Array.isArray(rawItems) ? rawItems.map(mapSaleItemRow) : [];
   return {
-    id: row.id,
-    number: row.number,
-    createdAt: row.created_at,
-    customerName: row.customer_name ?? '',
-    customerPhone: row.customer_phone ?? '',
+    id: readString(row, 'id'),
+    number: readString(row, 'number'),
+    createdAt: readString(row, 'created_at'),
+    customerName: readString(row, 'customer_name'),
+    customerPhone: readString(row, 'customer_phone'),
     paymentMethod,
     status,
     ...(previousStatus ? { previousStatus } : {}),
-    items: (row.sale_items ?? []).map(mapSaleItemRow),
-    discount: Math.max(0, toNumber(row.discount)),
-    total: Math.max(0, toNumber(row.total)),
-    notes: row.notes ?? '',
+    items,
+    discount: Math.max(0, readNumber(row, 'discount')),
+    total: Math.max(0, readNumber(row, 'total')),
+    notes: readString(row, 'notes'),
   };
 }
 
-function mapServiceRow(row: ServiceRow): ServiceOrder {
-  const deviceType: DeviceType = isDeviceType(row.device_type) ? row.device_type : 'Інше';
-  const status: ServiceStatus = isServiceStatus(row.status) ? row.status : 'Прийнято';
+function mapServiceRow(row: unknown): ServiceOrder {
+  if (!isRecord(row)) {
+    throw new Error('Некоректний формат даних сервісної заявки.');
+  }
+  const rawDeviceType = readString(row, 'device_type');
+  const deviceType: DeviceType = isDeviceType(rawDeviceType) ? rawDeviceType : 'Інше';
+  const rawStatus = readString(row, 'status');
+  const status: ServiceStatus = isServiceStatus(rawStatus) ? rawStatus : 'Прийнято';
+  const rawPreviousStatus = readNullableString(row, 'previous_status');
   const previousStatus: ActiveServiceStatus | undefined =
-    row.previous_status && isActiveServiceStatus(row.previous_status)
-      ? row.previous_status
-      : undefined;
+    rawPreviousStatus && isActiveServiceStatus(rawPreviousStatus) ? rawPreviousStatus : undefined;
   return {
-    id: row.id,
-    number: row.number,
-    createdAt: row.created_at,
-    customerName: row.customer_name ?? '',
-    customerPhone: row.customer_phone ?? '',
+    id: readString(row, 'id'),
+    number: readString(row, 'number'),
+    createdAt: readString(row, 'created_at'),
+    customerName: readString(row, 'customer_name'),
+    customerPhone: readString(row, 'customer_phone'),
     deviceType,
-    deviceModel: row.device_model ?? '',
-    serialNumber: row.serial_number ?? '',
-    issueDescription: row.issue_description ?? '',
-    diagnostics: row.diagnostics ?? '',
-    workDone: row.work_done ?? '',
-    estimatedCost: Math.max(0, toNumber(row.estimated_cost)),
+    deviceModel: readString(row, 'device_model'),
+    serialNumber: readString(row, 'serial_number'),
+    issueDescription: readString(row, 'issue_description'),
+    diagnostics: readString(row, 'diagnostics'),
+    workDone: readString(row, 'work_done'),
+    estimatedCost: Math.max(0, readNumber(row, 'estimated_cost')),
     status,
     ...(previousStatus ? { previousStatus } : {}),
-    technician: row.technician ?? '',
+    technician: readString(row, 'technician'),
   };
 }
 
@@ -250,9 +228,8 @@ export class CrmStoreService {
       }
 
       await Promise.all(tasks);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Помилка завантаження даних із бази.';
-      this._error.set(message);
+    } catch (err: unknown) {
+      this._error.set(extractErrorMessage(err, 'Помилка завантаження даних із бази.'));
     } finally {
       this._loading.set(false);
     }
@@ -305,9 +282,7 @@ export class CrmStoreService {
         warranty_months: data.warrantyMonths,
         description: data.description.trim(),
       })
-      .select(
-        'id, sku, name, category, cost_price, price, stock, warranty_months, description',
-      )
+      .select('id, sku, name, category, cost_price, price, stock, warranty_months, description')
       .single();
 
     if (error || !inserted) {
@@ -317,7 +292,7 @@ export class CrmStoreService {
       throw new Error(error?.message ?? 'Не вдалося додати товар.');
     }
 
-    const product = mapProductRow(inserted as ProductRow);
+    const product = mapProductRow(inserted);
     this._products.update((items) => [product, ...items]);
     return product;
   }
@@ -336,9 +311,7 @@ export class CrmStoreService {
         description: patch.description.trim(),
       })
       .eq('id', id)
-      .select(
-        'id, sku, name, category, cost_price, price, stock, warranty_months, description',
-      )
+      .select('id, sku, name, category, cost_price, price, stock, warranty_months, description')
       .single();
 
     if (error || !updated) {
@@ -348,7 +321,7 @@ export class CrmStoreService {
       throw new Error(error?.message ?? 'Не вдалося оновити товар.');
     }
 
-    const product = mapProductRow(updated as ProductRow);
+    const product = mapProductRow(updated);
     this._products.update((items) => items.map((item) => (item.id === id ? product : item)));
     return product;
   }
@@ -411,7 +384,7 @@ export class CrmStoreService {
       throw new Error(error?.message ?? 'Не вдалося оновити статус замовлення.');
     }
 
-    const order = mapSaleRow(updated as SaleRow);
+    const order = mapSaleRow(updated);
     this._sales.update((items) => items.map((item) => (item.id === id ? order : item)));
     return order;
   }
@@ -441,9 +414,7 @@ export class CrmStoreService {
     this._sales.update((items) => items.filter((item) => item.id !== id));
   }
 
-  async addService(
-    data: Omit<ServiceOrder, 'id' | 'number' | 'createdAt'>,
-  ): Promise<ServiceOrder> {
+  async addService(data: Omit<ServiceOrder, 'id' | 'number' | 'createdAt'>): Promise<ServiceOrder> {
     const { data: serviceId, error } = await this.supabase.rpc('create_service', {
       p_customer_name: data.customerName.trim(),
       p_customer_phone: data.customerPhone.trim(),
@@ -496,7 +467,7 @@ export class CrmStoreService {
       throw new Error(error?.message ?? 'Не вдалося оновити сервісну заявку.');
     }
 
-    const order = mapServiceRow(updated as ServiceRow);
+    const order = mapServiceRow(updated);
     this._services.update((items) => items.map((item) => (item.id === id ? order : item)));
     return order;
   }
@@ -527,7 +498,7 @@ export class CrmStoreService {
       throw new Error(error?.message ?? 'Не вдалося оновити статус заявки.');
     }
 
-    const order = mapServiceRow(updated as ServiceRow);
+    const order = mapServiceRow(updated);
     this._services.update((items) => items.map((item) => (item.id === id ? order : item)));
     return order;
   }
@@ -566,7 +537,7 @@ export class CrmStoreService {
     if (error) {
       throw new Error(error.message || 'Не вдалося завантажити каталог товарів.');
     }
-    this._products.set((data ?? []).map((row) => mapProductRow(row as ProductRow)));
+    this._products.set((data ?? []).map((row) => mapProductRow(row)));
   }
 
   private async loadSales(): Promise<void> {
@@ -580,7 +551,7 @@ export class CrmStoreService {
     if (error) {
       throw new Error(error.message || 'Не вдалося завантажити продажі.');
     }
-    this._sales.set((data ?? []).map((row) => mapSaleRow(row as SaleRow)));
+    this._sales.set((data ?? []).map((row) => mapSaleRow(row)));
   }
 
   private async fetchSaleById(id: string): Promise<SaleOrder> {
@@ -595,7 +566,7 @@ export class CrmStoreService {
     if (error || !data) {
       throw new Error(error?.message ?? 'Не вдалося завантажити створене замовлення.');
     }
-    return mapSaleRow(data as SaleRow);
+    return mapSaleRow(data);
   }
 
   private async loadServices(): Promise<void> {
@@ -609,7 +580,7 @@ export class CrmStoreService {
     if (error) {
       throw new Error(error.message || 'Не вдалося завантажити сервісні заявки.');
     }
-    this._services.set((data ?? []).map((row) => mapServiceRow(row as ServiceRow)));
+    this._services.set((data ?? []).map((row) => mapServiceRow(row)));
   }
 
   private async fetchServiceById(id: string): Promise<ServiceOrder> {
@@ -624,6 +595,6 @@ export class CrmStoreService {
     if (error || !data) {
       throw new Error(error?.message ?? 'Не вдалося завантажити створену заявку.');
     }
-    return mapServiceRow(data as ServiceRow);
+    return mapServiceRow(data);
   }
 }

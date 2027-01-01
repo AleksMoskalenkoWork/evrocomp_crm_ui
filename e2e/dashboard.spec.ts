@@ -20,14 +20,7 @@ test.describe('Dashboard analytics and reporting', () => {
     const year = now.getFullYear();
     const month = now.getMonth();
     const todayNoon = new Date(year, month, now.getDate(), 11, 0, 0);
-    const sameMonthOtherDay = new Date(
-      year,
-      month,
-      now.getDate() === 1 ? 2 : 1,
-      12,
-      0,
-      0,
-    );
+    const sameMonthOtherDay = new Date(year, month, now.getDate() === 1 ? 2 : 1, 12, 0, 0);
     const otherMonthInYear = new Date(year, month === 0 ? 1 : 0, 15, 12, 0, 0);
 
     await seedCrmData({
@@ -136,7 +129,9 @@ test.describe('Dashboard analytics and reporting', () => {
     // Default period is month: s-today (3000) + s-month (6000) + r-today (1000) = 10 000 грн
     await dashboardPage.waitForCharts(5);
     await expect(dashboardPage.kpiCard('Загальна виручка')).toContainText(/10[\s,\u00a0]000 грн/);
-    await expect(dashboardPage.kpiCard('Орієнтовний прибуток')).toContainText(/3[\s,\u00a0]000 грн/);
+    await expect(dashboardPage.kpiCard('Орієнтовний прибуток')).toContainText(
+      /3[\s,\u00a0]000 грн/,
+    );
 
     // Year adds s-year (9000) => 19 000 грн
     await dashboardPage.yearToggle.click();
@@ -208,7 +203,9 @@ test.describe('Dashboard analytics and reporting', () => {
     // Selected day with no data shows empty states
     await dashboardPage.dayInput.fill(formatUk(emptyDay));
     await dashboardPage.dayInput.press('Enter');
-    await expect(page.getByText('За обраний період немає даних для побудови графіка.')).toBeVisible();
+    await expect(
+      page.getByText('За обраний період немає даних для побудови графіка.'),
+    ).toBeVisible();
 
     // Custom date range covering historicalDay
     await dashboardPage.rangeToggle.click();

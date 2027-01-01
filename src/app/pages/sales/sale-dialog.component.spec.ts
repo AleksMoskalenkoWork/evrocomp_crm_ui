@@ -16,10 +16,8 @@ function getElement(nativeElement: unknown): HTMLElement {
 }
 
 function getComboboxInput(fixture: ComponentFixture<SaleDialogComponent>): HTMLInputElement {
-  const input = getElement(fixture.nativeElement).querySelector(
-    'input[role="combobox"]',
-  ) as HTMLInputElement | null;
-  if (!input) {
+  const input = getElement(fixture.nativeElement).querySelector('input[role="combobox"]');
+  if (!(input instanceof HTMLInputElement)) {
     throw new Error('Expected product combobox input');
   }
   return input;

@@ -126,7 +126,9 @@ export function isPermissionKey(value: unknown): value is PermissionKey {
   return ALL_PERMISSIONS.some((p) => p === value);
 }
 
-export function formatUserDisplayName(profile: Pick<UserProfile, 'firstName' | 'lastName' | 'email'>): string {
+export function formatUserDisplayName(
+  profile: Pick<UserProfile, 'firstName' | 'lastName' | 'email'>,
+): string {
   const full = `${profile.lastName} ${profile.firstName}`.trim();
   return full || profile.email;
 }

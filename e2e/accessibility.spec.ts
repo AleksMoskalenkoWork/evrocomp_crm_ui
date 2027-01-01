@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/crm.fixture';
+import { formatOrderNumber } from './helpers/test-data';
 
 test.describe('WCAG AA accessibility checks', () => {
   test('login page passes AXE WCAG AA checks', async ({ loginPage, checkA11y }) => {
@@ -46,7 +47,7 @@ test.describe('WCAG AA accessibility checks', () => {
     await page.keyboard.press('Escape');
 
     await saleDialog.getByRole('button', { name: 'Скасувати' }).click();
-    await page.getByRole('button', { name: 'Друк чеку П-2026-001' }).click();
+    await page.getByRole('button', { name: `Друк чеку ${formatOrderNumber('П', 1)}` }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await checkA11y();
   });
@@ -67,15 +68,16 @@ test.describe('WCAG AA accessibility checks', () => {
     await checkA11y();
 
     await dialog.getByRole('button', { name: 'Скасувати' }).click();
-    await page.getByRole('button', { name: 'Друк квитанції С-2026-001' }).click();
+    await page.getByRole('button', { name: `Друк квитанції ${formatOrderNumber('С', 1)}` }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await checkA11y();
   });
 
   test('archive, admin panel, staff dialog, and account page pass AXE WCAG AA checks', async ({
-    page,
     loginPage,
     shellPage,
+    adminPage,
+    accountPage,
     checkA11y,
   }) => {
     await loginPage.signIn();
@@ -86,12 +88,12 @@ test.describe('WCAG AA accessibility checks', () => {
     await shellPage.openAdmin();
     await checkA11y();
 
-    await page.getByRole('button', { name: 'Додати співробітника' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    const staffDialog = await adminPage.openCreateDialog();
     await checkA11y();
-    await page.getByRole('dialog').getByRole('button', { name: 'Скасувати' }).click();
+    await staffDialog.getByRole('button', { name: 'Скасувати' }).click();
 
     await shellPage.openAccount();
+    await expect(accountPage.heading).toBeVisible();
     await checkA11y();
   });
 

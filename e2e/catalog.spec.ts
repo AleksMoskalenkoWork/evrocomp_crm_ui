@@ -41,8 +41,7 @@ test.describe('Catalog management', () => {
     await expect(dialog.getByRole('button', { name: 'Додати в каталог' })).toBeEnabled();
 
     await catalogPage.generateSkuButton(dialog).click();
-    const skuValue = await dialog.getByLabel('Артикул (SKU)').inputValue();
-    expect(skuValue).toMatch(/^\d{6}$/);
+    await expect(dialog.getByLabel('Артикул (SKU)')).toHaveValue(/^\d{6}$/);
 
     // Clear SKU as well to confirm every single field is optional.
     await dialog.getByLabel('Артикул (SKU)').fill('');
@@ -56,11 +55,7 @@ test.describe('Catalog management', () => {
     await expect(page.getByText('Товар «Без назви» додано до каталогу')).toBeVisible();
   });
 
-  test('validates duplicate SKU and negative numbers', async ({
-    page,
-    loginPage,
-    catalogPage,
-  }) => {
+  test('validates duplicate SKU and negative numbers', async ({ page, loginPage, catalogPage }) => {
     await loginPage.signIn();
 
     const dialog = await catalogPage.openCreateDialog();
@@ -158,5 +153,40 @@ test.describe('Catalog management', () => {
 
     await expect(page.getByText('У каталозі ще немає товарів.')).toBeVisible();
     await expect(catalogPage.addButton).toBeVisible();
+  });
+
+  test('displays error banner on load failure and recovers on retry', async ({
+    page,
+    loginPage,
+    catalogPage,
+    checkA11y,
+  }) => {
+    let shouldFail = true;
+    await page.route(
+      /https:\/\/tbaqszeyvktgkmvsvhhq\.supabase\.co\/rest\/v1\/products.*/,
+      async (route) => {
+        if (shouldFail) {
+          shouldFail = false;
+          await route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({ message: 'Тимчасова помилка сервера каталогу' }),
+          });
+          return;
+        }
+        await route.fallback();
+      },
+    );
+
+    await loginPage.signIn();
+
+    const errorBanner = page.getByRole('alert');
+    await expect(errorBanner).toBeVisible();
+    await expect(errorBanner).toContainText('Тимчасова помилка сервера каталогу');
+    await checkA11y();
+
+    await page.getByRole('button', { name: 'Спробувати ще раз' }).click();
+    await expect(errorBanner).toBeHidden();
+    await expect(catalogPage.row(/SSD Samsung 980/)).toBeVisible();
   });
 });

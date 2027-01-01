@@ -16,9 +16,7 @@ import { MatInputModule } from '@angular/material/input';
 import { AuthService } from '../../core/auth.service';
 import { NotificationService } from '../../core/notification.service';
 
-const passwordsMatchValidator: ValidatorFn = (
-  group: AbstractControl,
-): ValidationErrors | null => {
+const passwordsMatchValidator: ValidatorFn = (group: AbstractControl): ValidationErrors | null => {
   const newPassword = group.get('newPassword')?.value;
   const confirmPassword = group.get('confirmPassword')?.value;
   if (!confirmPassword) {
@@ -103,17 +101,27 @@ const passwordsMatchValidator: ValidatorFn = (
             <form class="account-form" [formGroup]="profileForm" (ngSubmit)="saveProfile()">
               <mat-form-field>
                 <mat-label>Email</mat-label>
-                <input matInput type="email" [value]="profile()?.email ?? ''" disabled>
+                <input matInput type="email" [value]="profile()?.email ?? ''" disabled />
               </mat-form-field>
 
               <mat-form-field>
                 <mat-label>Прізвище</mat-label>
-                <input matInput type="text" formControlName="lastName" placeholder="Вкажіть прізвище">
+                <input
+                  matInput
+                  type="text"
+                  formControlName="lastName"
+                  placeholder="Вкажіть прізвище"
+                />
               </mat-form-field>
 
               <mat-form-field>
                 <mat-label>Імʼя</mat-label>
-                <input matInput type="text" formControlName="firstName" placeholder="Вкажіть імʼя">
+                <input
+                  matInput
+                  type="text"
+                  formControlName="firstName"
+                  placeholder="Вкажіть імʼя"
+                />
               </mat-form-field>
 
               @if (profileError()) {
@@ -144,12 +152,14 @@ const passwordsMatchValidator: ValidatorFn = (
                   formControlName="currentPassword"
                   autocomplete="current-password"
                   required
-                >
+                />
                 <button
                   mat-icon-button
                   matSuffix
                   type="button"
-                  [attr.aria-label]="hideCurrent() ? 'Показати поточний пароль' : 'Приховати поточний пароль'"
+                  [attr.aria-label]="
+                    hideCurrent() ? 'Показати поточний пароль' : 'Приховати поточний пароль'
+                  "
                   (click)="hideCurrent.update((v) => !v)"
                 >
                   <mat-icon aria-hidden="true">
@@ -169,7 +179,7 @@ const passwordsMatchValidator: ValidatorFn = (
                   formControlName="newPassword"
                   autocomplete="new-password"
                   required
-                >
+                />
                 <button
                   mat-icon-button
                   matSuffix
@@ -196,12 +206,16 @@ const passwordsMatchValidator: ValidatorFn = (
                   formControlName="confirmPassword"
                   autocomplete="new-password"
                   required
-                >
+                />
                 <button
                   mat-icon-button
                   matSuffix
                   type="button"
-                  [attr.aria-label]="hideConfirm() ? 'Показати підтвердження пароля' : 'Приховати підтвердження пароля'"
+                  [attr.aria-label]="
+                    hideConfirm()
+                      ? 'Показати підтвердження пароля'
+                      : 'Приховати підтвердження пароля'
+                  "
                   (click)="hideConfirm.update((v) => !v)"
                 >
                   <mat-icon aria-hidden="true">
@@ -213,7 +227,10 @@ const passwordsMatchValidator: ValidatorFn = (
                 }
               </mat-form-field>
 
-              @if (passwordForm.hasError('passwordMismatch') && passwordForm.controls.confirmPassword.touched) {
+              @if (
+                passwordForm.hasError('passwordMismatch') &&
+                passwordForm.controls.confirmPassword.touched
+              ) {
                 <p class="form-error" role="alert">Новий пароль та підтвердження не збігаються</p>
               }
 

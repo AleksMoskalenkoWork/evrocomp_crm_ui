@@ -1,4 +1,5 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { isRecord } from './error-utils';
 import {
   PermissionKey,
   ROLE_LABELS,
@@ -22,16 +23,25 @@ export interface ProfileRow {
   readonly updated_at: string;
 }
 
-export function mapProfileRow(row: ProfileRow): UserProfile {
+function readStringField(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  return typeof value === 'string' ? value : '';
+}
+
+export function mapProfileRow(row: unknown): UserProfile {
+  if (!isRecord(row)) {
+    throw new Error('Некоректний формат профілю користувача.');
+  }
+  const roleValue = row['role'];
   return {
-    id: row.id,
-    email: row.email,
-    firstName: row.first_name ?? '',
-    lastName: row.last_name ?? '',
-    role: isUserRole(row.role) ? row.role : 'staff',
-    isActive: Boolean(row.is_active),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    id: readStringField(row, 'id'),
+    email: readStringField(row, 'email'),
+    firstName: readStringField(row, 'first_name'),
+    lastName: readStringField(row, 'last_name'),
+    role: isUserRole(roleValue) ? roleValue : 'staff',
+    isActive: Boolean(row['is_active']),
+    createdAt: readStringField(row, 'created_at'),
+    updatedAt: readStringField(row, 'updated_at'),
   };
 }
 
@@ -42,6 +52,7 @@ export interface AuthActionResult {
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly supabase = inject(SupabaseService).client;
 
   private readonly _initialized = signal(false);
@@ -51,9 +62,7 @@ export class AuthService {
   readonly initialized = this._initialized.asReadonly();
   readonly profile = this._profile.asReadonly();
   readonly effectivePermissions = this._effectivePermissions.asReadonly();
-  readonly isAuthenticated = computed<boolean>(
-    () => this._profile() !== null && this._profile()!.isActive,
-  );
+  readonly isAuthenticated = computed<boolean>(() => this._profile()?.isActive === true);
   readonly currentUser = computed<string | null>(() => {
     const profile = this._profile();
     return profile ? formatUserDisplayName(profile) : null;
@@ -68,7 +77,7 @@ export class AuthService {
 
   constructor() {
     this.initPromise = this.bootstrapSession();
-    this.supabase.auth.onAuthStateChange((event, session) => {
+    const authSubscription = this.supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' || !session?.user) {
         this._profile.set(null);
         this._effectivePermissions.set(new Set());
@@ -77,6 +86,9 @@ export class AuthService {
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
         void this.loadUserContext(session.user.id);
       }
+    });
+    this.destroyRef.onDestroy(() => {
+      authSubscription?.data?.subscription?.unsubscribe();
     });
   }
 
@@ -156,14 +168,11 @@ export class AuthService {
       return { ok: false, error: error?.message ?? 'Не вдалося оновити профіль.' };
     }
 
-    this._profile.set(mapProfileRow(data as ProfileRow));
+    this._profile.set(mapProfileRow(data));
     return { ok: true };
   }
 
-  async changeOwnPassword(
-    currentPassword: string,
-    newPassword: string,
-  ): Promise<AuthActionResult> {
+  async changeOwnPassword(currentPassword: string, newPassword: string): Promise<AuthActionResult> {
     const profile = this._profile();
     if (!profile) {
       return { ok: false, error: 'Користувач не авторизований.' };
@@ -216,7 +225,7 @@ export class AuthService {
       return false;
     }
 
-    const profile = mapProfileRow(profileData as ProfileRow);
+    const profile = mapProfileRow(profileData);
     if (!profile.isActive) {
       this._profile.set(null);
       this._effectivePermissions.set(new Set());
@@ -224,26 +233,34 @@ export class AuthService {
     }
 
     const [{ data: rolePermRows }, { data: overrideRows }] = await Promise.all([
-      this.supabase
-        .from('role_permissions')
-        .select('permission')
-        .eq('role', profile.role),
+      this.supabase.from('role_permissions').select('permission').eq('role', profile.role),
       this.supabase
         .from('user_permissions')
         .select('user_id, permission, granted')
         .eq('user_id', userId),
     ]);
 
-    const rolePerms: PermissionKey[] = (rolePermRows ?? [])
-      .map((row) => (row as { permission: string }).permission)
-      .filter(isPermissionKey);
+    const rolePerms: PermissionKey[] = [];
+    for (const row of rolePermRows ?? []) {
+      if (isRecord(row) && isPermissionKey(row['permission'])) {
+        rolePerms.push(row['permission']);
+      }
+    }
 
-    const overrides: UserPermissionOverride[] = (overrideRows ?? [])
-      .filter((row) => isPermissionKey((row as { permission: string }).permission))
-      .map((row) => {
-        const r = row as { user_id: string; permission: PermissionKey; granted: boolean };
-        return { userId: r.user_id, permission: r.permission, granted: Boolean(r.granted) };
-      });
+    const overrides: UserPermissionOverride[] = [];
+    for (const row of overrideRows ?? []) {
+      if (
+        isRecord(row) &&
+        typeof row['user_id'] === 'string' &&
+        isPermissionKey(row['permission'])
+      ) {
+        overrides.push({
+          userId: row['user_id'],
+          permission: row['permission'],
+          granted: Boolean(row['granted']),
+        });
+      }
+    }
 
     this._profile.set(profile);
     this._effectivePermissions.set(computeEffectivePermissions(profile.role, rolePerms, overrides));

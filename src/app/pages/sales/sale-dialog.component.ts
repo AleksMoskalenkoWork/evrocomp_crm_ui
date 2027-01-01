@@ -9,10 +9,7 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import {
-  MatAutocompleteModule,
-  MatAutocompleteTrigger,
-} from '@angular/material/autocomplete';
+import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import {
@@ -29,13 +26,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CrmStoreService } from '../../core/crm-store.service';
-import {
-  PAYMENT_METHODS,
-  PaymentMethod,
-  Product,
-  SaleItem,
-  SaleOrder,
-} from '../../core/models';
+import { extractErrorMessage } from '../../core/error-utils';
+import { PAYMENT_METHODS, PaymentMethod, Product, SaleItem, SaleOrder } from '../../core/models';
 import { NotificationService } from '../../core/notification.service';
 
 @Component({
@@ -151,7 +143,7 @@ import { NotificationService } from '../../core/notification.service';
               type="text"
               formControlName="customerName"
               placeholder="Іван Петренко"
-            >
+            />
           </mat-form-field>
 
           <mat-form-field>
@@ -161,7 +153,7 @@ import { NotificationService } from '../../core/notification.service';
               type="tel"
               formControlName="customerPhone"
               placeholder="+380 67 000 00 00"
-            >
+            />
           </mat-form-field>
 
           <mat-form-field>
@@ -175,7 +167,7 @@ import { NotificationService } from '../../core/notification.service';
 
           <mat-form-field>
             <mat-label>Знижка (грн)</mat-label>
-            <input matInput type="number" min="0" step="1" formControlName="discount">
+            <input matInput type="number" min="0" step="1" formControlName="discount" />
             @if (saleForm.controls.discount.hasError('min')) {
               <mat-error>Знижка не може бути відʼємною</mat-error>
             } @else if (saleForm.controls.discount.hasError('exceedsSubtotal')) {
@@ -198,7 +190,7 @@ import { NotificationService } from '../../core/notification.service';
                 [formControl]="productSearchControl"
                 [matAutocomplete]="productAuto"
                 (keydown.enter)="$event.preventDefault()"
-              >
+              />
               <span matSuffix class="product-picker-actions">
                 @if (hasProductInput()) {
                   <button
@@ -237,7 +229,8 @@ import { NotificationService } from '../../core/notification.service';
                   <mat-option [value]="product" [disabled]="remaining <= 0">
                     <div class="product-option">
                       <span class="product-option-title">
-                        {{ getProductDisplayName(product) }} — {{ product.price | number: '1.0-0' }} грн
+                        {{ getProductDisplayName(product) }} —
+                        {{ product.price | number: '1.0-0' }} грн
                       </span>
                       <span class="product-option-meta">
                         @if (product.sku) {
@@ -273,7 +266,7 @@ import { NotificationService } from '../../core/notification.service';
                 step="1"
                 [value]="selectedQty()"
                 (input)="onQtyChange(qtyInput.value)"
-              >
+              />
             </mat-form-field>
 
             <button
@@ -597,9 +590,7 @@ export class SaleDialogComponent {
     this.cartItems.update((items) => {
       const existing = items.find((i) => i.productId === product.id);
       if (existing) {
-        return items.map((i) =>
-          i.productId === product.id ? { ...i, qty: i.qty + qty } : i,
-        );
+        return items.map((i) => (i.productId === product.id ? { ...i, qty: i.qty + qty } : i));
       }
       return [
         ...items,
@@ -622,9 +613,7 @@ export class SaleDialogComponent {
     const maxStock = this.getProductStock(productId);
     this.cartItems.update((items) =>
       items.map((item) =>
-        item.productId === productId && item.qty < maxStock
-          ? { ...item, qty: item.qty + 1 }
-          : item,
+        item.productId === productId && item.qty < maxStock ? { ...item, qty: item.qty + 1 } : item,
       ),
     );
     this.syncDiscountValidity();
@@ -633,9 +622,7 @@ export class SaleDialogComponent {
   protected decrementCartItem(productId: string): void {
     this.cartItems.update((items) =>
       items.map((item) =>
-        item.productId === productId && item.qty > 1
-          ? { ...item, qty: item.qty - 1 }
-          : item,
+        item.productId === productId && item.qty > 1 ? { ...item, qty: item.qty - 1 } : item,
       ),
     );
     this.syncDiscountValidity();
@@ -676,10 +663,8 @@ export class SaleDialogComponent {
       });
 
       this.dialogRef.close(created);
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося оформити продаж',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося оформити продаж'));
     } finally {
       this.saving.set(false);
     }

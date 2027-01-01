@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { take } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
 export class NotificationService {
@@ -17,8 +18,11 @@ export class NotificationService {
       duration: 5000,
       politeness: 'polite',
     });
-    ref.onAction().subscribe(() => {
-      onUndo();
-    });
+    ref
+      .onAction()
+      .pipe(take(1))
+      .subscribe(() => {
+        onUndo();
+      });
   }
 }

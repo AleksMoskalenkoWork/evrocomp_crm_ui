@@ -1,10 +1,8 @@
 import { test as base, expect } from '@playwright/test';
 import { expectNoA11yViolations } from '../helpers/a11y';
-import {
-  MockSupabaseController,
-  SeedCrmState,
-  installSupabaseMock,
-} from '../helpers/test-data';
+import { MockSupabaseController, SeedCrmState, installSupabaseMock } from '../helpers/test-data';
+import { AccountPage } from '../pages/account.page';
+import { AdminPage } from '../pages/admin.page';
 import { ArchivePage } from '../pages/archive.page';
 import { CatalogPage } from '../pages/catalog.page';
 import { DashboardPage } from '../pages/dashboard.page';
@@ -22,6 +20,8 @@ interface CrmFixtures {
   readonly salesPage: SalesPage;
   readonly servicePage: ServicePage;
   readonly archivePage: ArchivePage;
+  readonly adminPage: AdminPage;
+  readonly accountPage: AccountPage;
   readonly checkA11y: () => Promise<void>;
   readonly seedCrmData: (state: SeedCrmState) => Promise<void>;
 }
@@ -54,6 +54,12 @@ export const test = base.extend<CrmFixtures>({
   },
   archivePage: async ({ page }, use) => {
     await use(new ArchivePage(page));
+  },
+  adminPage: async ({ page }, use) => {
+    await use(new AdminPage(page));
+  },
+  accountPage: async ({ page }, use) => {
+    await use(new AccountPage(page));
   },
   checkA11y: async ({ page }, use) => {
     await use(async () => {

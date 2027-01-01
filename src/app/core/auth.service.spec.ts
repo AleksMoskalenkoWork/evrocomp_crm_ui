@@ -19,12 +19,14 @@ interface MockSupabaseState {
 }
 
 function createMockSupabase(state: MockSupabaseState) {
-  const signInWithPassword = vi.fn(async ({ email, password }: { email: string; password: string }) => {
-    if (email === 'admin@evrocomp.ua' && password === '111111') {
-      return { data: { user: { id: 'u-1', email } }, error: null };
-    }
-    return { data: { user: null }, error: { message: 'Invalid login credentials' } };
-  });
+  const signInWithPassword = vi.fn(
+    async ({ email, password }: { email: string; password: string }) => {
+      if (email === 'admin@evrocomp.ua' && password === '111111') {
+        return { data: { user: { id: 'u-1', email } }, error: null };
+      }
+      return { data: { user: null }, error: { message: 'Invalid login credentials' } };
+    },
+  );
 
   const signOut = vi.fn(async () => ({ error: null }));
   const updateUser = vi.fn(async () => ({ data: {}, error: null }));

@@ -22,6 +22,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
+import { extractErrorMessage } from '../../core/error-utils';
 import { PRODUCT_CATEGORIES, Product, ProductCategory } from '../../core/models';
 import { NotificationService } from '../../core/notification.service';
 
@@ -73,18 +74,13 @@ import { NotificationService } from '../../core/notification.service';
               type="text"
               formControlName="name"
               placeholder="Наприклад: SSD Kingston NV2 1TB"
-            >
+            />
           </mat-form-field>
 
           <div class="sku-field-group">
             <mat-form-field class="sku-input-field" subscriptSizing="dynamic">
               <mat-label>Артикул (SKU)</mat-label>
-              <input
-                matInput
-                type="text"
-                formControlName="sku"
-                placeholder="Наприклад: 482910"
-              >
+              <input matInput type="text" formControlName="sku" placeholder="Наприклад: 482910" />
               @if (productForm.controls.sku.hasError('duplicateSku')) {
                 <mat-error>Товар із таким артикулом уже існує</mat-error>
               }
@@ -121,7 +117,7 @@ import { NotificationService } from '../../core/notification.service';
                 step="0.01"
                 formControlName="costPrice"
                 placeholder="0"
-              >
+              />
               @if (productForm.controls.costPrice.hasError('min')) {
                 <mat-error>Вхідна ціна не може бути відʼємною</mat-error>
               }
@@ -137,7 +133,7 @@ import { NotificationService } from '../../core/notification.service';
               step="0.01"
               formControlName="price"
               placeholder="0"
-            >
+            />
             @if (productForm.controls.price.hasError('min')) {
               <mat-error>Ціна продажу не може бути відʼємною</mat-error>
             }
@@ -152,7 +148,7 @@ import { NotificationService } from '../../core/notification.service';
               step="1"
               formControlName="stock"
               placeholder="0"
-            >
+            />
             @if (productForm.controls.stock.hasError('min')) {
               <mat-error>Кількість не може бути відʼємною</mat-error>
             }
@@ -167,7 +163,7 @@ import { NotificationService } from '../../core/notification.service';
               step="1"
               formControlName="warrantyMonths"
               placeholder="0"
-            >
+            />
             @if (productForm.controls.warrantyMonths.hasError('min')) {
               <mat-error>Гарантія не може бути відʼємною</mat-error>
             }
@@ -251,10 +247,8 @@ export class ProductDialogComponent {
       this.productForm.controls.sku.markAsDirty();
       this.productForm.controls.sku.markAsTouched();
       this.productForm.controls.sku.updateValueAndValidity();
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося згенерувати артикул',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося згенерувати артикул'));
     } finally {
       this.generatingSku.set(false);
     }
@@ -278,9 +272,9 @@ export class ProductDialogComponent {
           this.productForm.controls.sku.markAsTouched();
           return;
         }
-      } catch (err) {
+      } catch (err: unknown) {
         this.notifications.notify(
-          err instanceof Error ? err.message : 'Не вдалося перевірити унікальність артикула',
+          extractErrorMessage(err, 'Не вдалося перевірити унікальність артикула'),
         );
         return;
       } finally {

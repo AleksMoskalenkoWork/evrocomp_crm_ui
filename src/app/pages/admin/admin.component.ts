@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
@@ -6,21 +13,16 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
 import { AdminUsersService } from '../../core/admin-users.service';
 import { AuthService } from '../../core/auth.service';
+import { extractErrorMessage } from '../../core/error-utils';
 import { NotificationService } from '../../core/notification.service';
-import {
-  ROLE_LABELS,
-  StaffMember,
-  formatUserDisplayName,
-} from '../../core/permissions';
-import {
-  ConfirmDialogComponent,
-  ConfirmDialogData,
-} from '../../shared/confirm-dialog.component';
+import { ROLE_LABELS, StaffMember, formatUserDisplayName } from '../../core/permissions';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { StaffDialogComponent, StaffDialogData } from './staff-dialog.component';
 
 @Component({
@@ -32,6 +34,7 @@ import { StaffDialogComponent, StaffDialogData } from './staff-dialog.component'
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatProgressBarModule,
     MatTableModule,
     MatTooltipModule,
   ],
@@ -50,6 +53,23 @@ import { StaffDialogComponent, StaffDialogData } from './staff-dialog.component'
           Додати співробітника
         </button>
       </div>
+
+      @if (loading()) {
+        <mat-progress-bar
+          mode="indeterminate"
+          class="page-progress-bar"
+          aria-label="Завантаження списку персоналу"
+        />
+      }
+
+      @if (error(); as err) {
+        <div class="page-error-banner" role="alert">
+          <span>{{ err }}</span>
+          <button mat-stroked-button type="button" (click)="refreshData()">
+            Спробувати ще раз
+          </button>
+        </div>
+      }
 
       <div class="stats-grid">
         <mat-card appearance="outlined">
@@ -86,7 +106,7 @@ import { StaffDialogComponent, StaffDialogData } from './staff-dialog.component'
               placeholder="Імʼя, прізвище або email..."
               [value]="searchQuery()"
               (input)="searchQuery.set(searchInput.value)"
-            >
+            />
             @if (searchQuery()) {
               <button
                 mat-icon-button
@@ -102,6 +122,9 @@ import { StaffDialogComponent, StaffDialogData } from './staff-dialog.component'
 
           <div class="toolbar-meta">
             <span>Показано {{ filteredStaff().length }} з {{ staff().length }}</span>
+            @if (hasActiveFilters()) {
+              <button mat-button type="button" (click)="resetFilters()">Скинути пошук</button>
+            }
           </div>
         </div>
 
@@ -185,8 +208,15 @@ import { StaffDialogComponent, StaffDialogData } from './staff-dialog.component'
                 <div class="empty-state-content">
                   <mat-icon class="empty-state-icon" aria-hidden="true">group</mat-icon>
                   <span>
-                    {{ loading() ? 'Завантаження списку персоналу...' : 'Співробітників не знайдено.' }}
+                    {{
+                      loading() ? 'Завантаження списку персоналу...' : 'Співробітників не знайдено.'
+                    }}
                   </span>
+                  @if (!loading() && hasActiveFilters()) {
+                    <button mat-stroked-button type="button" (click)="resetFilters()">
+                      Скинути пошук
+                    </button>
+                  }
                 </div>
               </td>
             </tr>
@@ -213,7 +243,9 @@ export class AdminComponent implements OnInit {
 
   protected readonly staff = this.adminService.staff;
   protected readonly loading = this.adminService.loading;
+  protected readonly error = this.adminService.error;
   protected readonly searchQuery = signal('');
+  protected readonly hasActiveFilters = computed(() => this.searchQuery().trim().length > 0);
   protected readonly currentUserId = computed(() => this.auth.profile()?.id ?? '');
 
   protected readonly activeCount = computed(() => this.staff().filter((m) => m.isActive).length);
@@ -258,7 +290,15 @@ export class AdminComponent implements OnInit {
     return labels.length > 0 ? labels.join(', ') : 'Без доступу до модулів';
   }
 
-  protected openCreateDialog(): void {
+  protected refreshData(): void {
+    void this.loadStaff();
+  }
+
+  protected resetFilters(): void {
+    this.searchQuery.set('');
+  }
+
+  protected async openCreateDialog(): Promise<void> {
     const ref = this.dialog.open<StaffDialogComponent, StaffDialogData, boolean>(
       StaffDialogComponent,
       {
@@ -267,14 +307,13 @@ export class AdminComponent implements OnInit {
         maxWidth: '95vw',
       },
     );
-    ref.afterClosed().subscribe((saved) => {
-      if (saved) {
-        this.notifications.notify('Співробітника успішно створено');
-      }
-    });
+    const saved = await firstValueFrom(ref.afterClosed());
+    if (saved) {
+      this.notifications.notify('Співробітника успішно створено');
+    }
   }
 
-  protected openEditDialog(member: StaffMember): void {
+  protected async openEditDialog(member: StaffMember): Promise<void> {
     const ref = this.dialog.open<StaffDialogComponent, StaffDialogData, boolean>(
       StaffDialogComponent,
       {
@@ -283,11 +322,10 @@ export class AdminComponent implements OnInit {
         maxWidth: '95vw',
       },
     );
-    ref.afterClosed().subscribe((saved) => {
-      if (saved) {
-        this.notifications.notify(`Дані ${member.email} оновлено`);
-      }
-    });
+    const saved = await firstValueFrom(ref.afterClosed());
+    if (saved) {
+      this.notifications.notify(`Дані ${member.email} оновлено`);
+    }
   }
 
   protected async removeMember(member: StaffMember): Promise<void> {
@@ -314,19 +352,17 @@ export class AdminComponent implements OnInit {
     try {
       await this.adminService.deleteStaff(member.id);
       this.notifications.notify(`Співробітника ${member.email} видалено`);
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося видалити співробітника',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося видалити співробітника'));
     }
   }
 
   private async loadStaff(): Promise<void> {
     try {
       await this.adminService.loadAll();
-    } catch (err) {
+    } catch (err: unknown) {
       this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося завантажити список персоналу',
+        extractErrorMessage(err, 'Не вдалося завантажити список персоналу'),
       );
     }
   }

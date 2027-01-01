@@ -37,7 +37,9 @@ describe('dashboard-analytics', () => {
     },
   ];
 
-  const makeSale = (overrides: Partial<SaleOrder> & Pick<SaleOrder, 'id' | 'createdAt' | 'total'>): SaleOrder => ({
+  const makeSale = (
+    overrides: Partial<SaleOrder> & Pick<SaleOrder, 'id' | 'createdAt' | 'total'>,
+  ): SaleOrder => ({
     number: `П-2026-${overrides.id}`,
     customerName: 'Клієнт',
     customerPhone: '+380 50 000 00 00',
@@ -115,7 +117,9 @@ describe('dashboard-analytics', () => {
         rangeEnd: new Date(2026, 5, 5),
       }),
     ).toBeNull();
-    expect(resolvePeriodBounds('range', { rangeStart: new Date(2026, 5, 10), rangeEnd: null })).toBeNull();
+    expect(
+      resolvePeriodBounds('range', { rangeStart: new Date(2026, 5, 10), rangeEnd: null }),
+    ).toBeNull();
 
     const singleDayRange = resolvePeriodBounds('range', {
       rangeStart: new Date(2026, 5, 10),
@@ -236,7 +240,9 @@ describe('dashboard-analytics', () => {
     expect(adminReport.kpis.estimatedSalesProfit).toBe(2800); // 14800 - (2000 + 10000)
     expect(adminReport.kpis.hasUnmatchedCostItems).toBe(true);
     expect(adminReport.topProducts.length).toBe(7);
-    expect(adminReport.serviceByTechnician.some((t) => t.technician === 'Не призначено')).toBe(true);
+    expect(adminReport.serviceByTechnician.some((t) => t.technician === 'Не призначено')).toBe(
+      true,
+    );
     expect(adminReport.timeline.categories.length).toBe(31);
 
     const techReport = buildDashboardReport({

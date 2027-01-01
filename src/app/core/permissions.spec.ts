@@ -1,14 +1,12 @@
-import {
-  ALL_PERMISSIONS,
-  computeEffectivePermissions,
-  formatUserDisplayName,
-} from './permissions';
+import { ALL_PERMISSIONS, computeEffectivePermissions, formatUserDisplayName } from './permissions';
 
 describe('permissions', () => {
   it('grants all permissions to admin regardless of overrides', () => {
-    const effective = computeEffectivePermissions('admin', [], [
-      { permission: 'catalog.delete', granted: false },
-    ]);
+    const effective = computeEffectivePermissions(
+      'admin',
+      [],
+      [{ permission: 'catalog.delete', granted: false }],
+    );
     expect(effective.size).toBe(ALL_PERMISSIONS.length);
     expect(effective.has('catalog.delete')).toBe(true);
     expect(effective.has('admin.manage')).toBe(true);

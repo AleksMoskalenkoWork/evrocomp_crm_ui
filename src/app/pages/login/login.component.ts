@@ -30,8 +30,8 @@ import { BrandMarkComponent } from '../../shared/brand-mark.component';
       </div>
 
       <h1 class="welcome-title">
-        Вас вітає <br>
-        система управління <br>
+        Вас вітає <br />
+        система управління <br />
         відносинами з клієнтами
       </h1>
 
@@ -48,7 +48,7 @@ import { BrandMarkComponent } from '../../shared/brand-mark.component';
                 autocomplete="username"
                 placeholder="name@evrocomp.ua"
                 required
-              >
+              />
               @if (form.controls.email.hasError('required')) {
                 <mat-error>Вкажіть email</mat-error>
               } @else if (form.controls.email.hasError('email')) {
@@ -65,7 +65,7 @@ import { BrandMarkComponent } from '../../shared/brand-mark.component';
                 formControlName="password"
                 autocomplete="current-password"
                 required
-              >
+              />
               <button
                 mat-icon-button
                 matSuffix

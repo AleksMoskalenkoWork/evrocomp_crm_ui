@@ -7,11 +7,14 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
+import { extractErrorMessage } from '../../core/error-utils';
 import { ACTIVE_SALE_STATUSES, SaleOrder, SaleStatus } from '../../core/models';
 import { NotificationService } from '../../core/notification.service';
 import { openPrintA5Dialog } from '../../shared/print-a5-dialog.component';
@@ -28,6 +31,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatProgressBarModule,
     MatSelectModule,
     MatTableModule,
     MatTooltipModule,
@@ -38,7 +42,9 @@ import { SaleDialogComponent } from './sale-dialog.component';
       <div class="page-header">
         <div>
           <h1 class="page-title">Продажі</h1>
-          <p class="page-subtitle">Оформлення замовлень, контроль оплати та друк товарного чеку (2 × A5 на A4)</p>
+          <p class="page-subtitle">
+            Оформлення замовлень, контроль оплати та друк товарного чеку (2 × A5 на A4)
+          </p>
         </div>
         @if (canCreate()) {
           <button mat-flat-button type="button" (click)="openCreateModal()">
@@ -47,6 +53,23 @@ import { SaleDialogComponent } from './sale-dialog.component';
           </button>
         }
       </div>
+
+      @if (loading()) {
+        <mat-progress-bar
+          mode="indeterminate"
+          class="page-progress-bar"
+          aria-label="Завантаження продажів"
+        />
+      }
+
+      @if (error(); as err) {
+        <div class="page-error-banner" role="alert">
+          <span>{{ err }}</span>
+          <button mat-stroked-button type="button" (click)="refreshData()">
+            Спробувати ще раз
+          </button>
+        </div>
+      }
 
       <div class="stats-grid">
         <mat-card appearance="outlined">
@@ -83,7 +106,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
               placeholder="Номер, клієнт, телефон або товар..."
               [value]="searchQuery()"
               (input)="searchQuery.set(searchInput.value)"
-            >
+            />
             @if (searchQuery()) {
               <button
                 mat-icon-button
@@ -99,10 +122,7 @@ import { SaleDialogComponent } from './sale-dialog.component';
 
           <mat-form-field class="toolbar-filter" subscriptSizing="dynamic">
             <mat-label>Статус</mat-label>
-            <mat-select
-              [value]="selectedStatus()"
-              (valueChange)="selectedStatus.set($event)"
-            >
+            <mat-select [value]="selectedStatus()" (valueChange)="selectedStatus.set($event)">
               <mat-option value="">Усі статуси</mat-option>
               @for (st of statuses; track st) {
                 <mat-option [value]="st">{{ st }}</mat-option>
@@ -255,6 +275,7 @@ export class SalesComponent {
 
   protected readonly statuses = ACTIVE_SALE_STATUSES;
   protected readonly loading = this.store.loading;
+  protected readonly error = this.store.error;
 
   protected readonly canCreate = computed(() => this.auth.hasPermission('sales.create'));
   protected readonly canEditStatus = computed(() => this.auth.hasPermission('sales.edit_status'));
@@ -299,12 +320,16 @@ export class SalesComponent {
     });
   });
 
+  protected refreshData(): void {
+    void this.store.loadAll();
+  }
+
   protected resetFilters(): void {
     this.searchQuery.set('');
     this.selectedStatus.set('');
   }
 
-  protected openCreateModal(): void {
+  protected async openCreateModal(): Promise<void> {
     const ref = this.dialog.open<SaleDialogComponent, undefined, SaleOrder | null>(
       SaleDialogComponent,
       {
@@ -312,40 +337,32 @@ export class SalesComponent {
         maxWidth: '95vw',
       },
     );
-    ref.afterClosed().subscribe((created) => {
-      if (created) {
-        this.notifications.notify(`Замовлення ${created.number} оформлено`);
-        if (this.canPrint()) {
-          this.openPrint(created);
-        }
+    const created = await firstValueFrom(ref.afterClosed());
+    if (created) {
+      this.notifications.notify(`Замовлення ${created.number} оформлено`);
+      if (this.canPrint()) {
+        this.openPrint(created);
       }
-    });
+    }
   }
 
   protected async changeStatus(id: string, status: SaleStatus): Promise<void> {
     try {
       await this.store.updateSaleStatus(id, status);
       this.notifications.notify(`Статус замовлення змінено на «${status}»`);
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося змінити статус замовлення',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося змінити статус замовлення'));
     }
   }
 
   protected async archiveOrder(order: SaleOrder): Promise<void> {
     try {
       await this.store.archiveSale(order.id);
-      this.notifications.notifyWithUndo(
-        `Замовлення ${order.number} перенесено в архів`,
-        () => {
-          void this.store.restoreSale(order.id);
-        },
-      );
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося архівувати замовлення',
-      );
+      this.notifications.notifyWithUndo(`Замовлення ${order.number} перенесено в архів`, () => {
+        void this.store.restoreSale(order.id);
+      });
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося архівувати замовлення'));
     }
   }
 

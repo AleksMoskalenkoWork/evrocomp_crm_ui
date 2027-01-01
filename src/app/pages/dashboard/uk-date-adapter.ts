@@ -19,11 +19,7 @@ function buildValidLocalDate(year: number, monthIndex: number, day: number): Dat
     return null;
   }
   const date = new Date(year, monthIndex, day);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== monthIndex ||
-    date.getDate() !== day
-  ) {
+  if (date.getFullYear() !== year || date.getMonth() !== monthIndex || date.getDate() !== day) {
     return null;
   }
   return date;

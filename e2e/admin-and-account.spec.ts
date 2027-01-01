@@ -5,25 +5,23 @@ test.describe('Admin panel and account management', () => {
     page,
     loginPage,
     shellPage,
+    adminPage,
   }) => {
     await loginPage.signIn();
     await shellPage.openAdmin();
 
-    await page.getByRole('button', { name: 'Додати співробітника' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('heading', { name: 'Новий співробітник' })).toBeVisible();
-
-    await dialog.getByLabel('Email').fill('tech@evrocomp.ua');
-    await dialog.getByLabel('Пароль', { exact: true }).fill('secret123');
-    await dialog.getByLabel('Прізвище').fill('Бондар');
-    await dialog.getByLabel('Імʼя').fill('Сергій');
-
-    await dialog.getByRole('combobox', { name: 'Роль' }).click();
-    await page.getByRole('option', { name: 'Майстер сервісу' }).click();
+    const dialog = await adminPage.openCreateDialog();
+    await adminPage.fillStaffDialog(dialog, {
+      email: 'tech@evrocomp.ua',
+      password: 'secret123',
+      lastName: 'Бондар',
+      firstName: 'Сергій',
+      role: 'Майстер сервісу',
+    });
 
     await dialog.getByRole('button', { name: 'Створити' }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole('row', { name: /tech@evrocomp\.ua/ })).toBeVisible();
+    await expect(adminPage.row(/tech@evrocomp\.ua/)).toBeVisible();
 
     // Sign out and log in as the newly created technician.
     await shellPage.logout();
@@ -49,27 +47,28 @@ test.describe('Admin panel and account management', () => {
     page,
     loginPage,
     shellPage,
+    accountPage,
   }) => {
     await loginPage.signIn();
     await shellPage.openAccount();
 
-    await page.getByLabel('Прізвище').fill('Коваленко');
-    await page.getByLabel('Імʼя').fill('Олена');
-    await page.getByRole('button', { name: 'Зберегти зміни' }).click();
+    await accountPage.lastNameInput.fill('Коваленко');
+    await accountPage.firstNameInput.fill('Олена');
+    await accountPage.saveProfileButton.click();
     await expect(page.getByText('Особисті дані збережено')).toBeVisible();
     await expect(page.getByText('Коваленко Олена')).toBeVisible();
 
     // Password mismatch validation.
-    await page.getByLabel('Поточний пароль', { exact: true }).fill('111111');
-    await page.getByLabel('Новий пароль', { exact: true }).fill('222222');
-    await page.getByLabel('Підтвердження нового пароля', { exact: true }).fill('333333');
-    await page.getByLabel('Імʼя').click();
+    await accountPage.currentPasswordInput.fill('111111');
+    await accountPage.newPasswordInput.fill('222222');
+    await accountPage.confirmPasswordInput.fill('333333');
+    await accountPage.firstNameInput.click();
     await expect(page.getByText('Новий пароль та підтвердження не збігаються')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Змінити пароль' })).toBeDisabled();
+    await expect(accountPage.changePasswordButton).toBeDisabled();
 
     // Matching password update succeeds and works on next sign-in.
-    await page.getByLabel('Підтвердження нового пароля', { exact: true }).fill('222222');
-    await page.getByRole('button', { name: 'Змінити пароль' }).click();
+    await accountPage.confirmPasswordInput.fill('222222');
+    await accountPage.changePasswordButton.click();
     await expect(page.getByText('Пароль успішно змінено')).toBeVisible();
 
     await shellPage.logout();

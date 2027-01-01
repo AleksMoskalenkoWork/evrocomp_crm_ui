@@ -14,13 +14,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { MatSidenav, MatSidenavContent, MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import {
-  NavigationEnd,
-  Router,
-  RouterLink,
-  RouterLinkActive,
-  RouterOutlet,
-} from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
@@ -206,9 +200,7 @@ export class ShellComponent implements OnInit {
   private readonly sidenavContent = viewChild(MatSidenavContent);
 
   protected readonly isMobile = toSignal(
-    this.breakpointObserver
-      .observe('(max-width: 900px)')
-      .pipe(map((result) => result.matches)),
+    this.breakpointObserver.observe('(max-width: 900px)').pipe(map((result) => result.matches)),
     { initialValue: false },
   );
 

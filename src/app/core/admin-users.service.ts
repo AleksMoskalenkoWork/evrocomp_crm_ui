@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { ProfileRow, mapProfileRow } from './auth.service';
+import { mapProfileRow } from './auth.service';
+import { extractErrorMessage, isRecord } from './error-utils';
 import {
   PermissionKey,
   StaffMember,
@@ -48,23 +49,29 @@ export class AdminUsersService {
     staff: [],
   });
   private readonly _loading = signal(false);
+  private readonly _error = signal<string | null>(null);
 
   readonly staff = this._staff.asReadonly();
   readonly rolePermissions = this._rolePermissions.asReadonly();
   readonly loading = this._loading.asReadonly();
+  readonly error = this._error.asReadonly();
 
   async loadAll(): Promise<void> {
     this._loading.set(true);
+    this._error.set(null);
     try {
-      const [{ data: profileRows, error: profilesError }, { data: rolePermRows, error: roleError }, { data: overrideRows, error: overrideError }] =
-        await Promise.all([
-          this.supabase
-            .from('profiles')
-            .select('id, email, first_name, last_name, role, is_active, created_at, updated_at')
-            .order('created_at', { ascending: false }),
-          this.supabase.from('role_permissions').select('role, permission'),
-          this.supabase.from('user_permissions').select('user_id, permission, granted'),
-        ]);
+      const [
+        { data: profileRows, error: profilesError },
+        { data: rolePermRows, error: roleError },
+        { data: overrideRows, error: overrideError },
+      ] = await Promise.all([
+        this.supabase
+          .from('profiles')
+          .select('id, email, first_name, last_name, role, is_active, created_at, updated_at')
+          .order('created_at', { ascending: false }),
+        this.supabase.from('role_permissions').select('role, permission'),
+        this.supabase.from('user_permissions').select('user_id, permission, granted'),
+      ]);
 
       if (profilesError) throw new Error(profilesError.message);
       if (roleError) throw new Error(roleError.message);
@@ -77,24 +84,33 @@ export class AdminUsersService {
         staff: [],
       };
       for (const row of rolePermRows ?? []) {
-        const r = row as { role: string; permission: string };
-        if (isUserRole(r.role) && isPermissionKey(r.permission)) {
-          roleMap[r.role].push(r.permission);
+        if (isRecord(row) && isUserRole(row['role']) && isPermissionKey(row['permission'])) {
+          roleMap[row['role']].push(row['permission']);
         }
       }
       this._rolePermissions.set(roleMap);
 
       const overridesByUser = new Map<string, UserPermissionOverride[]>();
       for (const row of overrideRows ?? []) {
-        const r = row as { user_id: string; permission: string; granted: boolean };
-        if (!isPermissionKey(r.permission)) continue;
-        const list = overridesByUser.get(r.user_id) ?? [];
-        list.push({ userId: r.user_id, permission: r.permission, granted: Boolean(r.granted) });
-        overridesByUser.set(r.user_id, list);
+        if (
+          !isRecord(row) ||
+          typeof row['user_id'] !== 'string' ||
+          !isPermissionKey(row['permission'])
+        ) {
+          continue;
+        }
+        const userId = row['user_id'];
+        const list = overridesByUser.get(userId) ?? [];
+        list.push({
+          userId,
+          permission: row['permission'],
+          granted: Boolean(row['granted']),
+        });
+        overridesByUser.set(userId, list);
       }
 
       const staffList: StaffMember[] = (profileRows ?? []).map((row) => {
-        const profile = mapProfileRow(row as ProfileRow);
+        const profile = mapProfileRow(row);
         const overrides = overridesByUser.get(profile.id) ?? [];
         return {
           ...profile,
@@ -108,6 +124,10 @@ export class AdminUsersService {
       });
 
       this._staff.set(staffList);
+    } catch (err: unknown) {
+      const message = extractErrorMessage(err, 'Не вдалося завантажити список персоналу.');
+      this._error.set(message);
+      throw new Error(message);
     } finally {
       this._loading.set(false);
     }
@@ -152,13 +172,18 @@ export class AdminUsersService {
   private async invokeAdminFunction(body: Record<string, unknown>): Promise<void> {
     const { data, error } = await this.supabase.functions.invoke('admin-users', { body });
     if (error) {
-      let message = error.message || 'Помилка виконання операції адміністратора.';
-      const context = (error as { context?: Response }).context;
-      if (context && typeof context.json === 'function') {
+      let message = extractErrorMessage(error, 'Помилка виконання операції адміністратора.');
+      const context: unknown = isRecord(error) ? error['context'] : undefined;
+      if (
+        context instanceof Response ||
+        (isRecord(context) && typeof context['json'] === 'function')
+      ) {
         try {
-          const parsed = (await context.json()) as { error?: string };
-          if (parsed?.error) {
-            message = parsed.error;
+          const parsed: unknown = await (context instanceof Response
+            ? context.json()
+            : (context['json'] as () => Promise<unknown>)());
+          if (isRecord(parsed) && typeof parsed['error'] === 'string' && parsed['error'].trim()) {
+            message = parsed['error'].trim();
           }
         } catch {
           // Keep original error message.
@@ -166,8 +191,8 @@ export class AdminUsersService {
       }
       throw new Error(message);
     }
-    if (data && typeof data === 'object' && 'error' in data && typeof data.error === 'string') {
-      throw new Error(data.error);
+    if (isRecord(data) && typeof data['error'] === 'string' && data['error'].trim()) {
+      throw new Error(data['error'].trim());
     }
   }
 }

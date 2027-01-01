@@ -7,7 +7,9 @@ import { PermissionKey } from './permissions';
 import { SupabaseService } from './supabase.service';
 
 describe('CrmStoreService', () => {
-  function setupStore(options?: { rpcHandler?: (name: string, args?: Record<string, unknown>) => unknown }) {
+  function setupStore(options?: {
+    rpcHandler?: (name: string, args?: Record<string, unknown>) => unknown;
+  }) {
     const productsDb: Record<string, unknown>[] = [
       {
         id: 'p-1',
@@ -32,7 +34,9 @@ describe('CrmStoreService', () => {
         return { data: '739104', error: null };
       }
       if (name === 'check_sku_duplicate') {
-        const sku = String(args?.['p_sku'] ?? '').trim().toLowerCase();
+        const sku = String(args?.['p_sku'] ?? '')
+          .trim()
+          .toLowerCase();
         const excludeId = args?.['p_exclude_product_id'];
         const found = productsDb.some(
           (p) => p['id'] !== excludeId && String(p['sku']).trim().toLowerCase() === sku,

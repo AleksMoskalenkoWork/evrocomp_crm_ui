@@ -23,8 +23,14 @@ export class DashboardPage {
     this.weekToggle = this.periodToggleGroup.getByRole('radio', { name: 'Тиждень', exact: true });
     this.monthToggle = this.periodToggleGroup.getByRole('radio', { name: 'Місяць', exact: true });
     this.yearToggle = this.periodToggleGroup.getByRole('radio', { name: 'Рік', exact: true });
-    this.dayToggle = this.periodToggleGroup.getByRole('radio', { name: 'Обраний день', exact: true });
-    this.rangeToggle = this.periodToggleGroup.getByRole('radio', { name: 'Обраний період', exact: true });
+    this.dayToggle = this.periodToggleGroup.getByRole('radio', {
+      name: 'Обраний день',
+      exact: true,
+    });
+    this.rangeToggle = this.periodToggleGroup.getByRole('radio', {
+      name: 'Обраний період',
+      exact: true,
+    });
     this.dayInput = page.getByLabel('Оберіть день');
     this.rangeStartInput = page.getByPlaceholder('Початок');
     this.rangeEndInput = page.getByPlaceholder('Кінець');
@@ -33,9 +39,7 @@ export class DashboardPage {
 
   async waitForCharts(minCount = 1): Promise<void> {
     await expect(this.charts.first()).toBeVisible();
-    await expect
-      .poll(async () => this.charts.count())
-      .toBeGreaterThanOrEqual(minCount);
+    await expect.poll(async () => this.charts.count()).toBeGreaterThanOrEqual(minCount);
   }
 
   kpiCard(label: string): Locator {

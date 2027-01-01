@@ -25,16 +25,37 @@ let nextBrandMarkId = 0;
       aria-hidden="true"
     >
       <defs>
-        <linearGradient [attr.id]="bgId" x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          [attr.id]="bgId"
+          x1="4"
+          y1="2"
+          x2="60"
+          y2="62"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stop-color="#0F2557" />
           <stop offset="52%" stop-color="#1E3A8A" />
           <stop offset="100%" stop-color="#2563EB" />
         </linearGradient>
-        <linearGradient [attr.id]="glossId" x1="8" y1="4" x2="40" y2="38" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          [attr.id]="glossId"
+          x1="8"
+          y1="4"
+          x2="40"
+          y2="38"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22" />
           <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
         </linearGradient>
-        <linearGradient [attr.id]="dotId" x1="42" y1="28" x2="49" y2="36" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          [attr.id]="dotId"
+          x1="42"
+          y1="28"
+          x2="49"
+          y2="36"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop offset="0%" stop-color="#7DD3FC" />
           <stop offset="100%" stop-color="#38BDF8" />
         </linearGradient>

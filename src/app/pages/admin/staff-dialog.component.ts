@@ -16,10 +16,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import {
-  AdminUsersService,
-  PermissionOverrideInput,
-} from '../../core/admin-users.service';
+import { AdminUsersService, PermissionOverrideInput } from '../../core/admin-users.service';
+import { extractErrorMessage } from '../../core/error-utils';
 import {
   PERMISSION_GROUPS,
   PermissionKey,
@@ -125,7 +123,7 @@ export interface StaffDialogData {
               formControlName="email"
               placeholder="user@evrocomp.ua"
               required
-            >
+            />
             @if (form.controls.email.hasError('required')) {
               <mat-error>Вкажіть email</mat-error>
             } @else if (form.controls.email.hasError('email')) {
@@ -141,7 +139,7 @@ export interface StaffDialogData {
               formControlName="password"
               [required]="!data.member"
               autocomplete="new-password"
-            >
+            />
             <button
               mat-icon-button
               matSuffix
@@ -162,12 +160,12 @@ export interface StaffDialogData {
 
           <mat-form-field>
             <mat-label>Прізвище</mat-label>
-            <input matInput type="text" formControlName="lastName" placeholder="Петренко">
+            <input matInput type="text" formControlName="lastName" placeholder="Петренко" />
           </mat-form-field>
 
           <mat-form-field>
             <mat-label>Імʼя</mat-label>
-            <input matInput type="text" formControlName="firstName" placeholder="Олександр">
+            <input matInput type="text" formControlName="firstName" placeholder="Олександр" />
           </mat-form-field>
 
           <mat-form-field>
@@ -267,9 +265,7 @@ export class StaffDialogComponent {
     ],
     password: [
       '',
-      this.data.member
-        ? [Validators.minLength(6)]
-        : [Validators.required, Validators.minLength(6)],
+      this.data.member ? [Validators.minLength(6)] : [Validators.required, Validators.minLength(6)],
     ],
     lastName: [this.data.member?.lastName ?? ''],
     firstName: [this.data.member?.firstName ?? ''],
@@ -358,10 +354,8 @@ export class StaffDialogComponent {
       }
 
       this.dialogRef.close(true);
-    } catch (err) {
-      this.errorMessage.set(
-        err instanceof Error ? err.message : 'Не вдалося зберегти співробітника.',
-      );
+    } catch (err: unknown) {
+      this.errorMessage.set(extractErrorMessage(err, 'Не вдалося зберегти співробітника.'));
     } finally {
       this.saving.set(false);
     }

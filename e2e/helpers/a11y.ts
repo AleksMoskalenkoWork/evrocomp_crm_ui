@@ -23,7 +23,5 @@ export async function expectNoA11yViolations(page: Page): Promise<void> {
     })
     .join('\n');
 
-  expect(results.violations, summary || 'Expected no WCAG AA accessibility violations').toEqual(
-    [],
-  );
+  expect(results.violations, summary || 'Expected no WCAG AA accessibility violations').toEqual([]);
 }

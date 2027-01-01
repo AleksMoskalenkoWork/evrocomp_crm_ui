@@ -24,6 +24,7 @@ import {
   buildTechniciansChartOptions,
   buildTimelineChartOptions,
   buildTopProductsChartOptions,
+  createEmptyDashboardReport,
   getGranularityLabel,
   resolvePeriodBounds,
 } from './dashboard-analytics';
@@ -113,7 +114,7 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
                   [matDatepicker]="dayPicker"
                   [formControl]="selectedDayControl"
                   placeholder="дд.мм.рррр"
-                >
+                />
                 <mat-datepicker-toggle matIconSuffix [for]="dayPicker" />
                 <mat-datepicker #dayPicker />
               </mat-form-field>
@@ -125,8 +126,8 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
               <mat-form-field class="date-picker-field" subscriptSizing="dynamic">
                 <mat-label>Оберіть період</mat-label>
                 <mat-date-range-input [formGroup]="rangeForm" [rangePicker]="rangePicker">
-                  <input matStartDate formControlName="start" placeholder="Початок">
-                  <input matEndDate formControlName="end" placeholder="Кінець">
+                  <input matStartDate formControlName="start" placeholder="Початок" />
+                  <input matEndDate formControlName="end" placeholder="Кінець" />
                 </mat-date-range-input>
                 <mat-datepicker-toggle matIconSuffix [for]="rangePicker" />
                 <mat-date-range-picker #rangePicker />
@@ -145,9 +146,11 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
       }
 
       @if (error(); as err) {
-        <div class="dashboard-alert" role="alert">
+        <div class="page-error-banner" role="alert">
           <span>{{ err }}</span>
-          <button mat-stroked-button type="button" (click)="refreshData()">Спробувати ще раз</button>
+          <button mat-stroked-button type="button" (click)="refreshData()">
+            Спробувати ще раз
+          </button>
         </div>
       }
 
@@ -161,22 +164,14 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
                   {{ report().kpis.totalRevenue | number: '1.0-0' }} грн
                 </div>
                 <div class="kpi-meta">Продажі + сервіс (включно з архівом)</div>
+                @let totalTrend = report().kpis.totalRevenueTrend;
                 <div class="trend-row">
-                  <span
-                    class="trend-badge"
-                    [class.trend-positive]="(report().kpis.totalRevenueTrend ?? 0) > 0 && report().kpis.totalRevenueTrend !== null"
-                    [class.trend-negative]="(report().kpis.totalRevenueTrend ?? 0) < 0"
-                    [class.trend-neutral]="report().kpis.totalRevenueTrend === null || report().kpis.totalRevenueTrend === 0"
-                  >
-                    @if (report().kpis.totalRevenueTrend !== null) {
+                  <span [class]="trendBadgeClass(totalTrend)">
+                    @if (totalTrend !== null) {
                       <mat-icon class="trend-icon" aria-hidden="true">{{
-                        report().kpis.totalRevenueTrend! > 0
-                          ? 'trending_up'
-                          : report().kpis.totalRevenueTrend! < 0
-                            ? 'trending_down'
-                            : 'trending_flat'
+                        trendIcon(totalTrend)
                       }}</mat-icon>
-                      {{ formatTrend(report().kpis.totalRevenueTrend!) }}
+                      {{ formatTrend(totalTrend) }}
                     } @else {
                       Немає даних для порівняння
                     }
@@ -202,22 +197,14 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
                     Знижки: -{{ report().kpis.salesDiscountTotal | number: '1.0-0' }} грн
                   </div>
                 }
+                @let salesTrend = report().kpis.salesRevenueTrend;
                 <div class="trend-row">
-                  <span
-                    class="trend-badge"
-                    [class.trend-positive]="(report().kpis.salesRevenueTrend ?? 0) > 0 && report().kpis.salesRevenueTrend !== null"
-                    [class.trend-negative]="(report().kpis.salesRevenueTrend ?? 0) < 0"
-                    [class.trend-neutral]="report().kpis.salesRevenueTrend === null || report().kpis.salesRevenueTrend === 0"
-                  >
-                    @if (report().kpis.salesRevenueTrend !== null) {
+                  <span [class]="trendBadgeClass(salesTrend)">
+                    @if (salesTrend !== null) {
                       <mat-icon class="trend-icon" aria-hidden="true">{{
-                        report().kpis.salesRevenueTrend! > 0
-                          ? 'trending_up'
-                          : report().kpis.salesRevenueTrend! < 0
-                            ? 'trending_down'
-                            : 'trending_flat'
+                        trendIcon(salesTrend)
                       }}</mat-icon>
-                      {{ formatTrend(report().kpis.salesRevenueTrend!) }}
+                      {{ formatTrend(salesTrend) }}
                     } @else {
                       Немає даних для порівняння
                     }
@@ -238,22 +225,14 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
                   {{ report().kpis.serviceCount }} заяв. &middot; сер. чек
                   {{ report().kpis.serviceAvgCheck | number: '1.0-0' }} грн
                 </div>
+                @let serviceTrend = report().kpis.serviceRevenueTrend;
                 <div class="trend-row">
-                  <span
-                    class="trend-badge"
-                    [class.trend-positive]="(report().kpis.serviceRevenueTrend ?? 0) > 0 && report().kpis.serviceRevenueTrend !== null"
-                    [class.trend-negative]="(report().kpis.serviceRevenueTrend ?? 0) < 0"
-                    [class.trend-neutral]="report().kpis.serviceRevenueTrend === null || report().kpis.serviceRevenueTrend === 0"
-                  >
-                    @if (report().kpis.serviceRevenueTrend !== null) {
+                  <span [class]="trendBadgeClass(serviceTrend)">
+                    @if (serviceTrend !== null) {
                       <mat-icon class="trend-icon" aria-hidden="true">{{
-                        report().kpis.serviceRevenueTrend! > 0
-                          ? 'trending_up'
-                          : report().kpis.serviceRevenueTrend! < 0
-                            ? 'trending_down'
-                            : 'trending_flat'
+                        trendIcon(serviceTrend)
                       }}</mat-icon>
-                      {{ formatTrend(report().kpis.serviceRevenueTrend!) }}
+                      {{ formatTrend(serviceTrend) }}
                     } @else {
                       Немає даних для порівняння
                     }
@@ -268,22 +247,14 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
               <div class="stat-label">Усього операцій</div>
               <div class="stat-value">{{ report().kpis.totalOrdersCount }}</div>
               <div class="kpi-meta">{{ ordersBreakdownText() }}</div>
+              @let ordersTrend = report().kpis.totalOrdersTrend;
               <div class="trend-row">
-                <span
-                  class="trend-badge"
-                  [class.trend-positive]="(report().kpis.totalOrdersTrend ?? 0) > 0 && report().kpis.totalOrdersTrend !== null"
-                  [class.trend-negative]="(report().kpis.totalOrdersTrend ?? 0) < 0"
-                  [class.trend-neutral]="report().kpis.totalOrdersTrend === null || report().kpis.totalOrdersTrend === 0"
-                >
-                  @if (report().kpis.totalOrdersTrend !== null) {
+                <span [class]="trendBadgeClass(ordersTrend)">
+                  @if (ordersTrend !== null) {
                     <mat-icon class="trend-icon" aria-hidden="true">{{
-                      report().kpis.totalOrdersTrend! > 0
-                        ? 'trending_up'
-                        : report().kpis.totalOrdersTrend! < 0
-                          ? 'trending_down'
-                          : 'trending_flat'
+                      trendIcon(ordersTrend)
                     }}</mat-icon>
-                    {{ formatTrend(report().kpis.totalOrdersTrend!) }}
+                    {{ formatTrend(ordersTrend) }}
                   } @else {
                     Немає даних для порівняння
                   }
@@ -293,16 +264,17 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
           </mat-card>
 
           @if (canViewCost() && canViewSales()) {
+            @let profit = report().kpis.estimatedSalesProfit;
             <mat-card appearance="outlined">
               <mat-card-content class="kpi-card-content">
                 <div class="stat-label">Орієнтовний прибуток (продажі)</div>
-                @if (report().kpis.estimatedSalesProfit !== null) {
+                @if (profit !== null) {
                   <div
                     class="stat-value"
-                    [class.success]="report().kpis.estimatedSalesProfit! >= 0"
-                    [class.warning]="report().kpis.estimatedSalesProfit! < 0"
+                    [class.success]="profit >= 0"
+                    [class.warning]="profit < 0"
                   >
-                    {{ report().kpis.estimatedSalesProfit | number: '1.0-0' }} грн
+                    {{ profit | number: '1.0-0' }} грн
                   </div>
                   <div class="kpi-meta">
                     @if (report().kpis.hasUnmatchedCostItems) {
@@ -428,7 +400,9 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
                       <th mat-header-cell *matHeaderCellDef>№ / Дата</th>
                       <td mat-cell *matCellDef="let order">
                         <div class="cell-primary">{{ order.number }}</div>
-                        <div class="cell-muted">{{ order.createdAt | date: 'dd.MM.yyyy HH:mm' }}</div>
+                        <div class="cell-muted">
+                          {{ order.createdAt | date: 'dd.MM.yyyy HH:mm' }}
+                        </div>
                       </td>
                     </ng-container>
 
@@ -484,7 +458,11 @@ const PERIOD_OPTIONS: readonly PeriodOption[] = [
                   role="region"
                   aria-label="Таблиця сервісних заявок за період"
                 >
-                  <table mat-table [dataSource]="report().filteredServices" class="full-width-table">
+                  <table
+                    mat-table
+                    [dataSource]="report().filteredServices"
+                    class="full-width-table"
+                  >
                     <ng-container matColumnDef="number">
                       <th mat-header-cell *matHeaderCellDef>№ / Дата</th>
                       <td mat-cell *matCellDef="let srv">
@@ -636,15 +614,7 @@ export class DashboardComponent {
   protected readonly report = computed(() => {
     const bounds = this.activeBounds();
     if (!bounds) {
-      return buildDashboardReport({
-        sales: [],
-        services: [],
-        products: [],
-        bounds: resolvePeriodBounds('month')!,
-        includeSales: false,
-        includeService: false,
-        includeCost: false,
-      });
+      return createEmptyDashboardReport();
     }
     return buildDashboardReport({
       sales: this.store.sales(),
@@ -701,6 +671,23 @@ export class DashboardComponent {
 
   protected refreshData(): void {
     void this.store.loadAll();
+  }
+
+  protected trendBadgeClass(trend: number | null): string {
+    if (trend === null || trend === 0) {
+      return 'trend-badge trend-neutral';
+    }
+    return trend > 0 ? 'trend-badge trend-positive' : 'trend-badge trend-negative';
+  }
+
+  protected trendIcon(trend: number): string {
+    if (trend > 0) {
+      return 'trending_up';
+    }
+    if (trend < 0) {
+      return 'trending_down';
+    }
+    return 'trending_flat';
   }
 
   protected formatTrend(trend: number): string {

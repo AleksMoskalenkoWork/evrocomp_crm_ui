@@ -12,8 +12,7 @@ export const routes: Routes = [
     path: '',
     pathMatch: 'full',
     canActivate: [guestGuard],
-    loadComponent: () =>
-      import('./pages/login/login.component').then((m) => m.LoginComponent),
+    loadComponent: () => import('./pages/login/login.component').then((m) => m.LoginComponent),
   },
   {
     path: 'login',
@@ -23,8 +22,7 @@ export const routes: Routes = [
   {
     path: 'crm',
     canActivate: [authGuard],
-    loadComponent: () =>
-      import('./pages/shell/shell.component').then((m) => m.ShellComponent),
+    loadComponent: () => import('./pages/shell/shell.component').then((m) => m.ShellComponent),
     children: [
       {
         path: '',
@@ -47,8 +45,7 @@ export const routes: Routes = [
       {
         path: 'sales',
         canActivate: [permissionGuard('sales.view')],
-        loadComponent: () =>
-          import('./pages/sales/sales.component').then((m) => m.SalesComponent),
+        loadComponent: () => import('./pages/sales/sales.component').then((m) => m.SalesComponent),
       },
       {
         path: 'service',
@@ -65,8 +62,7 @@ export const routes: Routes = [
       {
         path: 'admin',
         canActivate: [permissionGuard('admin.manage')],
-        loadComponent: () =>
-          import('./pages/admin/admin.component').then((m) => m.AdminComponent),
+        loadComponent: () => import('./pages/admin/admin.component').then((m) => m.AdminComponent),
       },
       {
         path: 'account',

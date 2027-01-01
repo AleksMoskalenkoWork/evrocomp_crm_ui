@@ -7,41 +7,211 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const VALID_ROLES = new Set(['admin', 'manager', 'technician', 'staff']);
+const VALID_ROLES = new Set<string>(['admin', 'manager', 'technician', 'staff']);
+
+const VALID_PERMISSIONS = new Set<string>([
+  'catalog.view',
+  'catalog.create',
+  'catalog.edit',
+  'catalog.delete',
+  'catalog.view_cost',
+  'sales.view',
+  'sales.create',
+  'sales.edit_status',
+  'sales.archive',
+  'sales.print',
+  'service.view',
+  'service.create',
+  'service.edit',
+  'service.archive',
+  'service.print',
+  'archive.view',
+  'archive.restore',
+  'archive.delete',
+  'archive.print',
+  'admin.manage',
+]);
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface PermissionOverrideInput {
-  permission: string;
-  granted: boolean;
+  readonly permission: string;
+  readonly granted: boolean;
 }
 
 interface CreatePayload {
-  action: 'create';
-  email: string;
-  password: string;
-  firstName?: string;
-  lastName?: string;
-  role: string;
-  isActive?: boolean;
-  overrides?: PermissionOverrideInput[];
+  readonly action: 'create';
+  readonly email: string;
+  readonly password: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly role: string;
+  readonly isActive: boolean;
+  readonly overrides: readonly PermissionOverrideInput[];
 }
 
 interface UpdatePayload {
-  action: 'update';
-  userId: string;
-  firstName?: string;
-  lastName?: string;
-  role: string;
-  isActive: boolean;
-  password?: string;
-  overrides?: PermissionOverrideInput[];
+  readonly action: 'update';
+  readonly userId: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly role: string;
+  readonly isActive: boolean;
+  readonly password?: string;
+  readonly overrides?: readonly PermissionOverrideInput[];
 }
 
 interface DeletePayload {
-  action: 'delete';
-  userId: string;
+  readonly action: 'delete';
+  readonly userId: string;
 }
 
 type AdminActionPayload = CreatePayload | UpdatePayload | DeletePayload;
+
+type ParseResult<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_PATTERN.test(value);
+}
+
+function readOptionalString(record: Record<string, unknown>, key: string): string {
+  const val = record[key];
+  return typeof val === 'string' ? val.trim() : '';
+}
+
+function parseOverrides(raw: unknown): ParseResult<readonly PermissionOverrideInput[]> {
+  if (raw === undefined) {
+    return { ok: true, value: [] };
+  }
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: 'Некоректний формат індивідуальних дозволів' };
+  }
+  const overrides: PermissionOverrideInput[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) {
+      return { ok: false, error: 'Некоректний елемент у списку дозволів' };
+    }
+    const permission = item['permission'];
+    if (typeof permission !== 'string' || !VALID_PERMISSIONS.has(permission)) {
+      return { ok: false, error: 'Передано невідомий ключ дозволу' };
+    }
+    if (typeof item['granted'] !== 'boolean') {
+      return { ok: false, error: 'Поле granted має бути булевим значенням' };
+    }
+    overrides.push({ permission, granted: item['granted'] });
+  }
+  return { ok: true, value: overrides };
+}
+
+function parseAdminActionPayload(raw: unknown): ParseResult<AdminActionPayload> {
+  if (!isRecord(raw)) {
+    return { ok: false, error: 'Тіло запиту має бути JSON-обʼєктом' };
+  }
+
+  const action = raw['action'];
+
+  if (action === 'create') {
+    const email = readOptionalString(raw, 'email').toLowerCase();
+    const password = typeof raw['password'] === 'string' ? raw['password'] : '';
+    const role = typeof raw['role'] === 'string' ? raw['role'] : '';
+    const isActive = raw['isActive'] === undefined ? true : Boolean(raw['isActive']);
+
+    if (!email || !email.includes('@')) {
+      return { ok: false, error: 'Вкажіть коректний email' };
+    }
+    if (password.length < 6) {
+      return { ok: false, error: 'Пароль має містити щонайменше 6 символів' };
+    }
+    if (!VALID_ROLES.has(role)) {
+      return { ok: false, error: 'Некоректна роль користувача' };
+    }
+
+    const overridesResult = parseOverrides(raw['overrides']);
+    if (!overridesResult.ok) {
+      return overridesResult;
+    }
+
+    return {
+      ok: true,
+      value: {
+        action: 'create',
+        email,
+        password,
+        firstName: readOptionalString(raw, 'firstName'),
+        lastName: readOptionalString(raw, 'lastName'),
+        role,
+        isActive,
+        overrides: overridesResult.value,
+      },
+    };
+  }
+
+  if (action === 'update') {
+    const userId = raw['userId'];
+    if (!isUuid(userId)) {
+      return { ok: false, error: 'Некоректний ID користувача' };
+    }
+    const role = typeof raw['role'] === 'string' ? raw['role'] : '';
+    if (!VALID_ROLES.has(role)) {
+      return { ok: false, error: 'Некоректна роль користувача' };
+    }
+    if (typeof raw['isActive'] !== 'boolean') {
+      return { ok: false, error: 'Не вказано статус активності користувача' };
+    }
+
+    let password: string | undefined;
+    if (raw['password'] !== undefined && raw['password'] !== '') {
+      if (typeof raw['password'] !== 'string' || raw['password'].length < 6) {
+        return { ok: false, error: 'Пароль має містити щонайменше 6 символів' };
+      }
+      password = raw['password'];
+    }
+
+    let overrides: readonly PermissionOverrideInput[] | undefined;
+    if (raw['overrides'] !== undefined) {
+      const overridesResult = parseOverrides(raw['overrides']);
+      if (!overridesResult.ok) {
+        return overridesResult;
+      }
+      overrides = overridesResult.value;
+    }
+
+    return {
+      ok: true,
+      value: {
+        action: 'update',
+        userId,
+        firstName: readOptionalString(raw, 'firstName'),
+        lastName: readOptionalString(raw, 'lastName'),
+        role,
+        isActive: raw['isActive'],
+        ...(password !== undefined ? { password } : {}),
+        ...(overrides !== undefined ? { overrides } : {}),
+      },
+    };
+  }
+
+  if (action === 'delete') {
+    const userId = raw['userId'];
+    if (!isUuid(userId)) {
+      return { ok: false, error: 'Некоректний ID користувача' };
+    }
+    return {
+      ok: true,
+      value: {
+        action: 'delete',
+        userId,
+      },
+    };
+  }
+
+  return { ok: false, error: 'Невідома дія' };
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -53,10 +223,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function resolveEnvKey(
-  directNames: readonly string[],
-  jsonMapName: string,
-): string | undefined {
+function resolveEnvKey(directNames: readonly string[], jsonMapName: string): string | undefined {
   for (const name of directNames) {
     const val = Deno.env.get(name);
     if (val) return val;
@@ -64,15 +231,17 @@ function resolveEnvKey(
   const mapRaw = Deno.env.get(jsonMapName);
   if (mapRaw) {
     try {
-      const parsed = JSON.parse(mapRaw) as Record<string, unknown>;
-      const defaultKey = parsed['default'];
-      if (typeof defaultKey === 'string' && defaultKey) {
-        return defaultKey;
+      const parsed: unknown = JSON.parse(mapRaw);
+      if (isRecord(parsed)) {
+        const defaultKey = parsed['default'];
+        if (typeof defaultKey === 'string' && defaultKey) {
+          return defaultKey;
+        }
+        const firstKey = Object.values(parsed).find(
+          (v): v is string => typeof v === 'string' && v.length > 0,
+        );
+        if (firstKey) return firstKey;
       }
-      const firstKey = Object.values(parsed).find(
-        (v): v is string => typeof v === 'string' && v.length > 0,
-      );
-      if (firstKey) return firstKey;
     } catch {
       // Ignore invalid JSON map
     }
@@ -156,36 +325,26 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Недостатньо прав для керування персоналом' }, 403);
   }
 
-  let payload: AdminActionPayload;
+  let rawBody: unknown;
   try {
-    payload = (await req.json()) as AdminActionPayload;
+    rawBody = await req.json();
   } catch {
     return jsonResponse({ error: 'Некоректний JSON у запиті' }, 400);
   }
 
+  const parsed = parseAdminActionPayload(rawBody);
+  if (!parsed.ok) {
+    return jsonResponse({ error: parsed.error }, 400);
+  }
+
+  const payload = parsed.value;
+
   if (payload.action === 'create') {
-    const email = (payload.email ?? '').trim().toLowerCase();
-    const password = payload.password ?? '';
-    const firstName = (payload.firstName ?? '').trim();
-    const lastName = (payload.lastName ?? '').trim();
-    const role = payload.role;
-    const isActive = payload.isActive !== false;
-
-    if (!email || !email.includes('@')) {
-      return jsonResponse({ error: 'Вкажіть коректний email' }, 400);
-    }
-    if (password.length < 6) {
-      return jsonResponse({ error: 'Пароль має містити щонайменше 6 символів' }, 400);
-    }
-    if (!VALID_ROLES.has(role)) {
-      return jsonResponse({ error: 'Некоректна роль користувача' }, 400);
-    }
-
     const { data: created, error: createError } = await adminClient.auth.admin.createUser({
-      email,
-      password,
+      email: payload.email,
+      password: payload.password,
       email_confirm: true,
-      user_metadata: { first_name: firstName, last_name: lastName },
+      user_metadata: { first_name: payload.firstName, last_name: payload.lastName },
     });
 
     if (createError || !created.user) {
@@ -199,33 +358,35 @@ Deno.serve(async (req: Request) => {
     const { error: profileError } = await adminClient.from('profiles').upsert(
       {
         id: newUserId,
-        email,
-        first_name: firstName,
-        last_name: lastName,
-        role,
-        is_active: isActive,
+        email: payload.email,
+        first_name: payload.firstName,
+        last_name: payload.lastName,
+        role: payload.role,
+        is_active: payload.isActive,
       },
       { onConflict: 'id' },
     );
 
     if (profileError) {
+      console.error('Failed to upsert profile for created user', profileError);
       await adminClient.auth.admin.deleteUser(newUserId);
-      return jsonResponse({ error: profileError.message }, 500);
+      return jsonResponse({ error: 'Не вдалося зберегти профіль користувача' }, 500);
     }
 
-    if (!isActive) {
+    if (!payload.isActive) {
       await adminClient.auth.admin.updateUserById(newUserId, { ban_duration: '876000h' });
     }
 
-    if (Array.isArray(payload.overrides) && payload.overrides.length > 0) {
+    if (payload.overrides.length > 0) {
       const rows = payload.overrides.map((o) => ({
         user_id: newUserId,
         permission: o.permission,
-        granted: Boolean(o.granted),
+        granted: o.granted,
       }));
       const { error: permError } = await adminClient.from('user_permissions').insert(rows);
       if (permError) {
-        return jsonResponse({ error: permError.message }, 500);
+        console.error('Failed to insert user_permissions for created user', permError);
+        return jsonResponse({ error: 'Не вдалося зберегти права доступу користувача' }, 500);
       }
     }
 
@@ -233,95 +394,75 @@ Deno.serve(async (req: Request) => {
   }
 
   if (payload.action === 'update') {
-    const userId = payload.userId;
-    if (!userId) {
-      return jsonResponse({ error: 'Не вказано ID користувача' }, 400);
-    }
-    if (!VALID_ROLES.has(payload.role)) {
-      return jsonResponse({ error: 'Некоректна роль користувача' }, 400);
-    }
-    if (userId === callerId && !payload.isActive) {
+    if (payload.userId === callerId && !payload.isActive) {
       return jsonResponse({ error: 'Ви не можете заблокувати власний обліковий запис' }, 400);
     }
-    if (userId === callerId && payload.role !== 'admin') {
+    if (payload.userId === callerId && payload.role !== 'admin') {
       return jsonResponse({ error: 'Ви не можете зняти роль адміністратора з себе' }, 400);
     }
 
     const { error: profileError } = await adminClient
       .from('profiles')
       .update({
-        first_name: (payload.firstName ?? '').trim(),
-        last_name: (payload.lastName ?? '').trim(),
+        first_name: payload.firstName,
+        last_name: payload.lastName,
         role: payload.role,
-        is_active: Boolean(payload.isActive),
+        is_active: payload.isActive,
       })
-      .eq('id', userId);
+      .eq('id', payload.userId);
 
     if (profileError) {
-      return jsonResponse({ error: profileError.message }, 500);
-    }
-
-    if (payload.password !== undefined && payload.password !== '') {
-      if (payload.password.length < 6) {
-        return jsonResponse({ error: 'Пароль має містити щонайменше 6 символів' }, 400);
-      }
+      console.error('Failed to update profile', profileError);
+      return jsonResponse({ error: 'Не вдалося оновити профіль користувача' }, 500);
     }
 
     const authUpdate: { ban_duration: string; password?: string } = {
       ban_duration: payload.isActive ? 'none' : '876000h',
-      ...(payload.password ? { password: payload.password } : {}),
+      ...(payload.password !== undefined ? { password: payload.password } : {}),
     };
     const { error: authUpdateError } = await adminClient.auth.admin.updateUserById(
-      userId,
+      payload.userId,
       authUpdate,
     );
     if (authUpdateError) {
       return jsonResponse({ error: authUpdateError.message }, 400);
     }
 
-    if (Array.isArray(payload.overrides)) {
+    if (payload.overrides !== undefined) {
       const { error: deletePermError } = await adminClient
         .from('user_permissions')
         .delete()
-        .eq('user_id', userId);
+        .eq('user_id', payload.userId);
       if (deletePermError) {
-        return jsonResponse({ error: deletePermError.message }, 500);
+        console.error('Failed to clear user_permissions', deletePermError);
+        return jsonResponse({ error: 'Не вдалося оновити права доступу користувача' }, 500);
       }
 
       if (payload.overrides.length > 0) {
         const rows = payload.overrides.map((o) => ({
-          user_id: userId,
+          user_id: payload.userId,
           permission: o.permission,
-          granted: Boolean(o.granted),
+          granted: o.granted,
         }));
-        const { error: insertPermError } = await adminClient
-          .from('user_permissions')
-          .insert(rows);
+        const { error: insertPermError } = await adminClient.from('user_permissions').insert(rows);
         if (insertPermError) {
-          return jsonResponse({ error: insertPermError.message }, 500);
+          console.error('Failed to insert updated user_permissions', insertPermError);
+          return jsonResponse({ error: 'Не вдалося зберегти права доступу користувача' }, 500);
         }
       }
     }
 
-    return jsonResponse({ userId });
+    return jsonResponse({ userId: payload.userId });
   }
 
-  if (payload.action === 'delete') {
-    const userId = payload.userId;
-    if (!userId) {
-      return jsonResponse({ error: 'Не вказано ID користувача' }, 400);
-    }
-    if (userId === callerId) {
-      return jsonResponse({ error: 'Ви не можете видалити власний обліковий запис' }, 400);
-    }
-
-    const { error: deleteError } = await adminClient.auth.admin.deleteUser(userId);
-    if (deleteError) {
-      return jsonResponse({ error: deleteError.message }, 400);
-    }
-
-    return jsonResponse({ deleted: true });
+  if (payload.userId === callerId) {
+    return jsonResponse({ error: 'Ви не можете видалити власний обліковий запис' }, 400);
   }
 
-  return jsonResponse({ error: 'Невідома дія' }, 400);
+  const { error: deleteError } = await adminClient.auth.admin.deleteUser(payload.userId);
+  if (deleteError) {
+    return jsonResponse({ error: deleteError.message }, 400);
+  }
+
+  return jsonResponse({ deleted: true });
 });

@@ -9,7 +9,9 @@ export class LoginPage {
   constructor(private readonly page: Page) {
     this.emailInput = page.getByLabel('Email');
     this.passwordInput = page.getByLabel('Пароль', { exact: true });
-    this.togglePasswordButton = page.getByRole('button', { name: /Показати пароль|Приховати пароль/ });
+    this.togglePasswordButton = page.getByRole('button', {
+      name: /Показати пароль|Приховати пароль/,
+    });
     this.submitButton = page.getByRole('button', { name: 'Вхід' });
   }
 
@@ -23,6 +25,8 @@ export class LoginPage {
     await this.emailInput.fill(email);
     await this.passwordInput.fill(password);
     await this.submitButton.click();
-    await expect(this.page).toHaveURL(/\/crm\/(dashboard|catalog|sales|service|archive|admin|account)$/);
+    await expect(this.page).toHaveURL(
+      /\/crm\/(dashboard|catalog|sales|service|archive|admin|account)$/,
+    );
   }
 }

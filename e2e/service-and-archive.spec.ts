@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/crm.fixture';
+import { formatOrderNumber } from './helpers/test-data';
 
 test.describe('Service orders and archive management', () => {
   test('validates required whitespace fields and negative estimated cost', async ({
@@ -64,20 +65,23 @@ test.describe('Service orders and archive management', () => {
     await expect(servicePage.row(/Іваненко Марія/)).toBeVisible();
     await expect(servicePage.row(/Мельник Ірина/)).toBeHidden();
 
-    await page.getByRole('button', { name: 'Редагувати заявку С-2026-003' }).click();
+    const createdServiceNumber = formatOrderNumber('С', 3);
+    const archivedServiceNumber = formatOrderNumber('С', 2);
+
+    await page.getByRole('button', { name: `Редагувати заявку ${createdServiceNumber}` }).click();
     const editDialog = page.getByRole('dialog');
     await editDialog.getByLabel('Виконані роботи / запчастини').fill('Заміна розʼєму живлення');
     await editDialog.getByRole('button', { name: 'Зберегти зміни' }).click();
-    await expect(page.getByText('Заявку С-2026-003 оновлено')).toBeVisible();
+    await expect(page.getByText(`Заявку ${createdServiceNumber} оновлено`)).toBeVisible();
 
     // Archive with Undo restores previous status ('Прийнято').
-    await page.getByRole('button', { name: 'Архівувати заявку С-2026-003' }).click();
+    await page.getByRole('button', { name: `Архівувати заявку ${createdServiceNumber}` }).click();
     await expect(servicePage.row(/Іваненко Марія/)).toBeHidden();
     await page.getByRole('button', { name: 'Скасувати' }).click();
     await expect(servicePage.row(/Іваненко Марія/)).toBeVisible();
 
     // Re-archive and verify in Archive module.
-    await page.getByRole('button', { name: 'Архівувати заявку С-2026-003' }).click();
+    await page.getByRole('button', { name: `Архівувати заявку ${createdServiceNumber}` }).click();
     await expect(servicePage.row(/Іваненко Марія/)).toBeHidden();
 
     await shellPage.openArchive();
@@ -88,7 +92,7 @@ test.describe('Service orders and archive management', () => {
     await archivePage.serviceTab.click();
     await expect(archivePage.row(/Іваненко Марія/)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Друк документа С-2026-003' }).click();
+    await page.getByRole('button', { name: `Друк документа ${createdServiceNumber}` }).click();
     const archivePrintDialog = page.getByRole('dialog');
     await expect(archivePrintDialog.locator('article.a5-sheet')).toHaveCount(2);
     for (const [copyId, copyLabel] of [
@@ -110,12 +114,14 @@ test.describe('Service orders and archive management', () => {
     await expect(archivePage.row(/Іваненко Марія/)).toBeVisible();
 
     // Restore returns service order to active module with its previous status ('Прийнято').
-    await page.getByRole('button', { name: 'Відновити С-2026-003' }).click();
+    await page.getByRole('button', { name: `Відновити ${createdServiceNumber}` }).click();
     await expect(archivePage.row(/Іваненко Марія/)).toBeHidden();
-    await expect(page.getByText('Заявку С-2026-003 відновлено зі статусом «Прийнято»')).toBeVisible();
+    await expect(
+      page.getByText(`Заявку ${createdServiceNumber} відновлено зі статусом «Прийнято»`),
+    ).toBeVisible();
 
     // Delete archived legacy order with destructive confirmation dialog.
-    await page.getByRole('button', { name: 'Видалити С-2026-002' }).click();
+    await page.getByRole('button', { name: `Видалити ${archivedServiceNumber}` }).click();
     const confirmDialog = page.getByRole('dialog');
     await expect(
       confirmDialog.getByRole('heading', { name: 'Видалити запис з архіву?' }),

@@ -7,12 +7,14 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
+import { extractErrorMessage } from '../../core/error-utils';
 import {
   PRODUCT_CATEGORIES,
   Product,
@@ -20,10 +22,7 @@ import {
   calculateProductMarkup,
 } from '../../core/models';
 import { NotificationService } from '../../core/notification.service';
-import {
-  ConfirmDialogComponent,
-  ConfirmDialogData,
-} from '../../shared/confirm-dialog.component';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { ProductDialogComponent } from './product-dialog.component';
 
 @Component({
@@ -36,6 +35,7 @@ import { ProductDialogComponent } from './product-dialog.component';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatProgressBarModule,
     MatSelectModule,
     MatTableModule,
     MatTooltipModule,
@@ -68,6 +68,23 @@ import { ProductDialogComponent } from './product-dialog.component';
           </button>
         }
       </div>
+
+      @if (loading()) {
+        <mat-progress-bar
+          mode="indeterminate"
+          class="page-progress-bar"
+          aria-label="Завантаження каталогу товарів"
+        />
+      }
+
+      @if (error(); as err) {
+        <div class="page-error-banner" role="alert">
+          <span>{{ err }}</span>
+          <button mat-stroked-button type="button" (click)="refreshData()">
+            Спробувати ще раз
+          </button>
+        </div>
+      }
 
       <div class="stats-grid">
         <mat-card appearance="outlined">
@@ -104,7 +121,7 @@ import { ProductDialogComponent } from './product-dialog.component';
               placeholder="Назва, артикул або опис..."
               [value]="searchQuery()"
               (input)="searchQuery.set(searchInput.value)"
-            >
+            />
             @if (searchQuery()) {
               <button
                 mat-icon-button
@@ -120,10 +137,7 @@ import { ProductDialogComponent } from './product-dialog.component';
 
           <mat-form-field class="toolbar-filter" subscriptSizing="dynamic">
             <mat-label>Категорія</mat-label>
-            <mat-select
-              [value]="selectedCategory()"
-              (valueChange)="selectedCategory.set($event)"
-            >
+            <mat-select [value]="selectedCategory()" (valueChange)="selectedCategory.set($event)">
               <mat-option value="">Усі категорії</mat-option>
               @for (category of categories; track category) {
                 <mat-option [value]="category">{{ category }}</mat-option>
@@ -299,6 +313,7 @@ export class CatalogComponent {
 
   protected readonly categories = PRODUCT_CATEGORIES;
   protected readonly loading = this.store.loading;
+  protected readonly error = this.store.error;
 
   protected readonly canCreate = computed(() => this.auth.hasPermission('catalog.create'));
   protected readonly canEdit = computed(() => this.auth.hasPermission('catalog.edit'));
@@ -357,6 +372,10 @@ export class CatalogComponent {
     return product.name || product.sku || 'Без назви';
   }
 
+  protected refreshData(): void {
+    void this.store.loadAll();
+  }
+
   protected resetFilters(): void {
     this.searchQuery.set('');
     this.selectedCategory.set('');
@@ -378,10 +397,8 @@ export class CatalogComponent {
     try {
       const created = await this.store.addProduct(result);
       this.notifications.notify(`Товар «${this.productLabel(created)}» додано до каталогу`);
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося додати товар',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося додати товар'));
     }
   }
 
@@ -401,17 +418,14 @@ export class CatalogComponent {
     try {
       await this.store.updateProduct(product.id, result);
       this.notifications.notify(`Товар «${this.productLabel(result)}» оновлено`);
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося оновити товар',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося оновити товар'));
     }
   }
 
   protected async removeProduct(product: Product): Promise<void> {
     const label = this.productLabel(product);
-    const stockNote =
-      product.stock > 0 ? ` На складі обліковується ${product.stock} шт.` : '';
+    const stockNote = product.stock > 0 ? ` На складі обліковується ${product.stock} шт.` : '';
     const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
       ConfirmDialogComponent,
       {
@@ -432,10 +446,8 @@ export class CatalogComponent {
     try {
       await this.store.deleteProduct(product.id);
       this.notifications.notify(`Товар «${label}» видалено`);
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося видалити товар',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося видалити товар'));
     }
   }
 }

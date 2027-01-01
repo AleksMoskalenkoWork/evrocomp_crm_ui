@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/crm.fixture';
+import { formatOrderNumber } from './helpers/test-data';
 
 test.describe('Sales and A5 print preview', () => {
   test('enforces stock boundaries, cart controls, and discount validation', async ({
@@ -194,7 +195,8 @@ test.describe('Sales and A5 print preview', () => {
     await printDialog.getByRole('button', { name: 'Закрити' }).click();
     await expect(printDialog).toBeHidden();
 
-    await expect(salesPage.row(/П-2026-003/)).toBeVisible();
+    const createdOrderNumber = formatOrderNumber('П', 3);
+    await expect(salesPage.row(new RegExp(createdOrderNumber))).toBeVisible();
   });
 
   test('creates a sale, previews A5 receipt, deducts stock, filters, and supports archive Undo', async ({
@@ -217,7 +219,9 @@ test.describe('Sales and A5 print preview', () => {
     await saleDialog.getByLabel('К-сть').fill('2');
     await saleDialog.getByRole('button', { name: 'Додати' }).click();
 
-    await expect(saleDialog.getByText('Сума товарів:').locator('..')).toContainText(/7[,\s]780 грн/);
+    await expect(saleDialog.getByText('Сума товарів:').locator('..')).toContainText(
+      /7[,\s]780 грн/,
+    );
     await expect(saleDialog.getByText('Знижка:').locator('..')).toContainText(/-90 грн/);
     await expect(saleDialog.getByText('До сплати:').locator('..')).toContainText(/7[,\s]690 грн/);
     await saleDialog.getByRole('button', { name: 'Оформити продаж' }).click();
@@ -234,12 +238,8 @@ test.describe('Sales and A5 print preview', () => {
       const copy = printDialog.locator(`article.a5-sheet[data-copy="${copyId}"]`);
       await expect(copy).toContainText(copyLabel);
       await expect(copy.getByText('Петренко Іван')).toBeVisible();
-      await expect(copy.getByText('Сума без знижки:').locator('..')).toContainText(
-        /7[,\s]780 грн/,
-      );
-      await expect(copy.getByText('Разом до сплати:').locator('..')).toContainText(
-        /7[,\s]690 грн/,
-      );
+      await expect(copy.getByText('Сума без знижки:').locator('..')).toContainText(/7[,\s]780 грн/);
+      await expect(copy.getByText('Разом до сплати:').locator('..')).toContainText(/7[,\s]690 грн/);
     }
 
     // Verify print media renders both copies side by side on a single A4 landscape page and hides app chrome.
@@ -267,7 +267,8 @@ test.describe('Sales and A5 print preview', () => {
 
     await expect(salesPage.row(/Петренко Іван/)).toBeVisible();
 
-    await salesPage.updateOrderStatus('П-2026-003', 'Оплачено');
+    const createdOrderNumber = formatOrderNumber('П', 3);
+    await salesPage.updateOrderStatus(createdOrderNumber, 'Оплачено');
     await salesPage.filterByStatus('Оплачено');
     await expect(salesPage.row(/Петренко Іван/)).toBeVisible();
     await salesPage.filterByStatus('Нове');
@@ -280,7 +281,7 @@ test.describe('Sales and A5 print preview', () => {
 
     // Archive with Undo restores previous status ('Оплачено').
     await shellPage.openSales();
-    await page.getByRole('button', { name: 'Архівувати замовлення П-2026-003' }).click();
+    await page.getByRole('button', { name: `Архівувати замовлення ${createdOrderNumber}` }).click();
     await expect(salesPage.row(/Петренко Іван/)).toBeHidden();
 
     const undoButton = page.getByRole('button', { name: 'Скасувати' });
@@ -288,11 +289,11 @@ test.describe('Sales and A5 print preview', () => {
     await undoButton.click();
     await expect(salesPage.row(/Петренко Іван/)).toBeVisible();
     await expect(
-      page.getByRole('combobox', { name: /Статус замовлення П-2026-003/ }),
+      page.getByRole('combobox', { name: new RegExp(`Статус замовлення ${createdOrderNumber}`) }),
     ).toContainText('Оплачено');
 
     // Archive again and confirm presence in Archive.
-    await page.getByRole('button', { name: 'Архівувати замовлення П-2026-003' }).click();
+    await page.getByRole('button', { name: `Архівувати замовлення ${createdOrderNumber}` }).click();
     await expect(salesPage.row(/Петренко Іван/)).toBeHidden();
 
     await shellPage.openArchive();

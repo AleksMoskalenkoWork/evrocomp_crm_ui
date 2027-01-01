@@ -7,16 +7,15 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
-import {
-  ACTIVE_SERVICE_STATUSES,
-  ServiceOrder,
-  ServiceStatus,
-} from '../../core/models';
+import { extractErrorMessage } from '../../core/error-utils';
+import { ACTIVE_SERVICE_STATUSES, ServiceOrder, ServiceStatus } from '../../core/models';
 import { NotificationService } from '../../core/notification.service';
 import { openPrintA5Dialog } from '../../shared/print-a5-dialog.component';
 import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.component';
@@ -32,6 +31,7 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatProgressBarModule,
     MatSelectModule,
     MatTableModule,
     MatTooltipModule,
@@ -42,7 +42,9 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
       <div class="page-header">
         <div>
           <h1 class="page-title">Сервіс</h1>
-          <p class="page-subtitle">Облік ремонтів, діагностики, статусів та друк квитанцій (2 × A5 на A4)</p>
+          <p class="page-subtitle">
+            Облік ремонтів, діагностики, статусів та друк квитанцій (2 × A5 на A4)
+          </p>
         </div>
         @if (canCreate()) {
           <button mat-flat-button type="button" (click)="openCreateModal()">
@@ -51,6 +53,23 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
           </button>
         }
       </div>
+
+      @if (loading()) {
+        <mat-progress-bar
+          mode="indeterminate"
+          class="page-progress-bar"
+          aria-label="Завантаження сервісних заявок"
+        />
+      }
+
+      @if (error(); as err) {
+        <div class="page-error-banner" role="alert">
+          <span>{{ err }}</span>
+          <button mat-stroked-button type="button" (click)="refreshData()">
+            Спробувати ще раз
+          </button>
+        </div>
+      }
 
       <div class="stats-grid">
         <mat-card appearance="outlined">
@@ -87,7 +106,7 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
               placeholder="№, клієнт, модель або S/N..."
               [value]="searchQuery()"
               (input)="searchQuery.set(searchInput.value)"
-            >
+            />
             @if (searchQuery()) {
               <button
                 mat-icon-button
@@ -103,10 +122,7 @@ import { ServiceDialogComponent, ServiceDialogResult } from './service-dialog.co
 
           <mat-form-field class="toolbar-filter" subscriptSizing="dynamic">
             <mat-label>Статус</mat-label>
-            <mat-select
-              [value]="selectedStatus()"
-              (valueChange)="selectedStatus.set($event)"
-            >
+            <mat-select [value]="selectedStatus()" (valueChange)="selectedStatus.set($event)">
               <mat-option value="">Усі статуси</mat-option>
               @for (st of statuses; track st) {
                 <mat-option [value]="st">{{ st }}</mat-option>
@@ -267,6 +283,7 @@ export class ServiceComponent {
 
   protected readonly statuses = ACTIVE_SERVICE_STATUSES;
   protected readonly loading = this.store.loading;
+  protected readonly error = this.store.error;
 
   protected readonly canCreate = computed(() => this.auth.hasPermission('service.create'));
   protected readonly canEdit = computed(() => this.auth.hasPermission('service.edit'));
@@ -311,12 +328,16 @@ export class ServiceComponent {
     });
   });
 
+  protected refreshData(): void {
+    void this.store.loadAll();
+  }
+
   protected resetFilters(): void {
     this.searchQuery.set('');
     this.selectedStatus.set('');
   }
 
-  protected openCreateModal(): void {
+  protected async openCreateModal(): Promise<void> {
     const ref = this.dialog.open<
       ServiceDialogComponent,
       ServiceOrder | null,
@@ -326,17 +347,16 @@ export class ServiceComponent {
       width: '780px',
       maxWidth: '95vw',
     });
-    ref.afterClosed().subscribe((result) => {
-      if (result?.action === 'created') {
-        this.notifications.notify(`Заявку ${result.order.number} створено`);
-        if (this.canPrint()) {
-          this.openPrint(result.order);
-        }
+    const result = await firstValueFrom(ref.afterClosed());
+    if (result?.action === 'created') {
+      this.notifications.notify(`Заявку ${result.order.number} створено`);
+      if (this.canPrint()) {
+        this.openPrint(result.order);
       }
-    });
+    }
   }
 
-  protected openEditModal(srv: ServiceOrder): void {
+  protected async openEditModal(srv: ServiceOrder): Promise<void> {
     const ref = this.dialog.open<
       ServiceDialogComponent,
       ServiceOrder | null,
@@ -346,37 +366,29 @@ export class ServiceComponent {
       width: '780px',
       maxWidth: '95vw',
     });
-    ref.afterClosed().subscribe((result) => {
-      if (result?.action === 'updated') {
-        this.notifications.notify(`Заявку ${result.order.number} оновлено`);
-      }
-    });
+    const result = await firstValueFrom(ref.afterClosed());
+    if (result?.action === 'updated') {
+      this.notifications.notify(`Заявку ${result.order.number} оновлено`);
+    }
   }
 
   protected async changeStatus(id: string, status: ServiceStatus): Promise<void> {
     try {
       await this.store.updateServiceStatus(id, status);
       this.notifications.notify(`Статус заявки змінено на «${status}»`);
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося змінити статус заявки',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося змінити статус заявки'));
     }
   }
 
   protected async archiveOrder(srv: ServiceOrder): Promise<void> {
     try {
       await this.store.archiveService(srv.id);
-      this.notifications.notifyWithUndo(
-        `Заявку ${srv.number} перенесено в архів`,
-        () => {
-          void this.store.restoreService(srv.id);
-        },
-      );
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося архівувати заявку',
-      );
+      this.notifications.notifyWithUndo(`Заявку ${srv.number} перенесено в архів`, () => {
+        void this.store.restoreService(srv.id);
+      });
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося архівувати заявку'));
     }
   }
 

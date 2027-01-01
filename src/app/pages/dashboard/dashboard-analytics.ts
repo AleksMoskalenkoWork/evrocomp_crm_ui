@@ -1,5 +1,12 @@
 import type Highcharts from 'highcharts/esm/highcharts';
-import { PAYMENT_METHODS, PaymentMethod, Product, SaleOrder, ServiceOrder } from '../../core/models';
+import { isRecord } from '../../core/error-utils';
+import {
+  PAYMENT_METHODS,
+  PaymentMethod,
+  Product,
+  SaleOrder,
+  ServiceOrder,
+} from '../../core/models';
 
 export type ReportPeriodMode = 'today' | 'week' | 'month' | 'year' | 'day' | 'range';
 export type TimeBucketGranularity = 'hour' | 'day' | 'month';
@@ -163,6 +170,54 @@ function dayDiffInclusive(start: Date, end: Date): number {
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function readCustomNumber(custom: unknown, key: string): number {
+  if (!isRecord(custom)) {
+    return 0;
+  }
+  const value = custom[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+export function createEmptyDashboardReport(): DashboardReport {
+  return {
+    kpis: {
+      totalRevenue: 0,
+      totalRevenueTrend: null,
+      salesRevenue: 0,
+      salesRevenueTrend: null,
+      salesCount: 0,
+      salesAvgCheck: 0,
+      salesDiscountTotal: 0,
+      serviceRevenue: 0,
+      serviceRevenueTrend: null,
+      serviceCount: 0,
+      serviceAvgCheck: 0,
+      totalOrdersCount: 0,
+      totalOrdersTrend: null,
+      estimatedSalesProfit: null,
+      hasUnmatchedCostItems: false,
+    },
+    timeline: {
+      categories: [],
+      salesRevenue: [],
+      serviceRevenue: [],
+      ordersCount: [],
+      granularity: 'day',
+    },
+    paymentBreakdown: PAYMENT_METHODS.map((method) => ({
+      method,
+      revenue: 0,
+      count: 0,
+      sharePercent: 0,
+    })),
+    topProducts: [],
+    serviceByDeviceType: [],
+    serviceByTechnician: [],
+    filteredSales: [],
+    filteredServices: [],
+  };
 }
 
 function formatMoneyUk(value: number): string {
@@ -433,9 +488,7 @@ function computeEstimatedProfit(
 export function buildDashboardReport(input: BuildDashboardReportInput): DashboardReport {
   const { sales, services, products, bounds, includeSales, includeService, includeCost } = input;
 
-  const filteredSales = includeSales
-    ? filterOrdersByRange(sales, bounds.start, bounds.end)
-    : [];
+  const filteredSales = includeSales ? filterOrdersByRange(sales, bounds.start, bounds.end) : [];
   const previousSales = includeSales
     ? filterOrdersByRange(sales, bounds.previousStart, bounds.previousEnd)
     : [];
@@ -517,8 +570,7 @@ export function buildDashboardReport(input: BuildDashboardReportInput): Dashboar
       method,
       revenue: entry.revenue,
       count: entry.count,
-      sharePercent:
-        salesRevenue > 0 ? Math.round((entry.revenue / salesRevenue) * 1000) / 10 : 0,
+      sharePercent: salesRevenue > 0 ? Math.round((entry.revenue / salesRevenue) * 1000) / 10 : 0,
     };
   });
 
@@ -672,7 +724,8 @@ export function buildTimelineChartOptions(
     credits: { enabled: false },
     accessibility: {
       enabled: true,
-      description: 'Графік динаміки виручки продажів, сервісу та кількості замовлень за обраний період.',
+      description:
+        'Графік динаміки виручки продажів, сервісу та кількості замовлень за обраний період.',
     },
     xAxis: {
       categories: [...timeline.categories],
@@ -768,8 +821,7 @@ export function buildPaymentChartOptions(
       formatter: function () {
         const y = typeof this.y === 'number' ? this.y : 0;
         const pct = typeof this.percentage === 'number' ? this.percentage.toFixed(1) : '0.0';
-        const custom = this.options.custom as { count?: number } | undefined;
-        const count = custom?.count ?? 0;
+        const count = readCustomNumber(this.options.custom, 'count');
         return `${this.name}: ${formatMoneyUk(y)} (${pct}%, замовлень: ${count})`;
       },
     },
@@ -808,9 +860,7 @@ export function buildPaymentChartOptions(
   };
 }
 
-export function buildTopProductsChartOptions(
-  items: readonly TopProductItem[],
-): Highcharts.Options {
+export function buildTopProductsChartOptions(items: readonly TopProductItem[]): Highcharts.Options {
   return {
     chart: {
       type: 'bar',
@@ -855,8 +905,7 @@ export function buildTopProductsChartOptions(
       style: { color: CHART_TEXT_PRIMARY },
       formatter: function () {
         const y = typeof this.y === 'number' ? this.y : 0;
-        const custom = this.options.custom as { qty?: number } | undefined;
-        const qty = custom?.qty ?? 0;
+        const qty = readCustomNumber(this.options.custom, 'qty');
         return `${String(this.category ?? '')}: ${formatMoneyUk(y)} (продано: ${qty} шт.)`;
       },
     },
@@ -937,8 +986,7 @@ export function buildDeviceTypesChartOptions(
       style: { color: CHART_TEXT_PRIMARY },
       formatter: function () {
         const y = typeof this.y === 'number' ? this.y : 0;
-        const custom = this.options.custom as { revenue?: number } | undefined;
-        const revenue = custom?.revenue ?? 0;
+        const revenue = readCustomNumber(this.options.custom, 'revenue');
         return `${String(this.category ?? '')}: ${y} заяв. (сума: ${formatMoneyUk(revenue)})`;
       },
     },
@@ -1015,8 +1063,7 @@ export function buildTechniciansChartOptions(
       style: { color: CHART_TEXT_PRIMARY },
       formatter: function () {
         const y = typeof this.y === 'number' ? this.y : 0;
-        const custom = this.options.custom as { revenue?: number } | undefined;
-        const revenue = custom?.revenue ?? 0;
+        const revenue = readCustomNumber(this.options.custom, 'revenue');
         return `${String(this.category ?? '')}: ${y} заяв. (сума: ${formatMoneyUk(revenue)})`;
       },
     },

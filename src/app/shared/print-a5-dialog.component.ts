@@ -67,7 +67,7 @@ export type PrintA5DialogData =
                       <div class="a5-brand">Єврокомп</div>
                     </div>
                     <div class="a5-company-meta">
-                      Компʼютерна техніка та сервісний центр<br>
+                      Компʼютерна техніка та сервісний центр<br />
                       Тел.: +380 (67) 000-00-00 · evrocomp.crm
                     </div>
                   </div>
@@ -161,7 +161,8 @@ export type PrintA5DialogData =
 
                 <p class="a5-notes">
                   Товар перевірено, претензій до комплектації та зовнішнього вигляду немає.
-                  Гарантійне обслуговування здійснюється за наявності цього документа та збережених пломб.
+                  Гарантійне обслуговування здійснюється за наявності цього документа та збережених
+                  пломб.
                 </p>
 
                 <footer class="a5-signatures">
@@ -191,7 +192,7 @@ export type PrintA5DialogData =
                       <div class="a5-brand">Єврокомп Сервіс</div>
                     </div>
                     <div class="a5-company-meta">
-                      Акт прийому / квитанція ремонту<br>
+                      Акт прийому / квитанція ремонту<br />
                       Тел.: +380 (67) 000-00-00 · evrocomp.crm
                     </div>
                   </div>
@@ -251,7 +252,9 @@ export type PrintA5DialogData =
 
                 <section class="a5-box">
                   <div class="a5-box-title">Діагностика та виконані роботи</div>
-                  <div><strong>Діагностика:</strong> {{ data.order.diagnostics || 'В очікуванні' }}</div>
+                  <div>
+                    <strong>Діагностика:</strong> {{ data.order.diagnostics || 'В очікуванні' }}
+                  </div>
                   <div class="a5-work-done">
                     <strong>Виконано:</strong> {{ data.order.workDone || '—' }}
                   </div>
@@ -266,7 +269,8 @@ export type PrintA5DialogData =
 
                 <p class="a5-notes">
                   Сервісний центр не несе відповідальності за збереження даних на носіях клієнта.
-                  Термін безкоштовного зберігання готового пристрою становить 14 днів після повідомлення про готовність.
+                  Термін безкоштовного зберігання готового пристрою становить 14 днів після
+                  повідомлення про готовність.
                 </p>
 
                 <footer class="a5-signatures">

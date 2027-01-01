@@ -27,13 +27,7 @@ export type PaymentMethod = 'Готівка' | 'Картка' | 'Безготі�
 export type SaleStatus = 'Нове' | 'Оплачено' | 'Виконано' | 'Архів';
 export type ActiveSaleStatus = Exclude<SaleStatus, 'Архів'>;
 
-export type ServiceStatus =
-  | 'Прийнято'
-  | 'Діагностика'
-  | 'В роботі'
-  | 'Готово'
-  | 'Видано'
-  | 'Архів';
+export type ServiceStatus = 'Прийнято' | 'Діагностика' | 'В роботі' | 'Готово' | 'Видано' | 'Архів';
 export type ActiveServiceStatus = Exclude<ServiceStatus, 'Архів'>;
 
 export interface Product {
@@ -113,10 +107,7 @@ export const ACTIVE_SALE_STATUSES: readonly ActiveSaleStatus[] = [
   'Виконано',
 ] as const;
 
-export const ALL_SALE_STATUSES: readonly SaleStatus[] = [
-  ...ACTIVE_SALE_STATUSES,
-  'Архів',
-] as const;
+export const ALL_SALE_STATUSES: readonly SaleStatus[] = [...ACTIVE_SALE_STATUSES, 'Архів'] as const;
 
 export const ACTIVE_SERVICE_STATUSES: readonly ActiveServiceStatus[] = [
   'Прийнято',

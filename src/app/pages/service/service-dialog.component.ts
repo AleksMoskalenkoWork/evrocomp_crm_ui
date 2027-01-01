@@ -13,6 +13,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { CrmStoreService } from '../../core/crm-store.service';
+import { extractErrorMessage } from '../../core/error-utils';
 import {
   ACTIVE_SERVICE_STATUSES,
   ActiveServiceStatus,
@@ -58,7 +59,7 @@ export interface ServiceDialogResult {
               formControlName="customerName"
               placeholder="Марія Іваненко"
               required
-            >
+            />
             @if (serviceForm.controls.customerName.hasError('required')) {
               <mat-error>Вкажіть ПІБ клієнта</mat-error>
             }
@@ -72,7 +73,7 @@ export interface ServiceDialogResult {
               formControlName="customerPhone"
               placeholder="+380 93 000 00 00"
               required
-            >
+            />
             @if (serviceForm.controls.customerPhone.hasError('required')) {
               <mat-error>Вкажіть номер телефону</mat-error>
             }
@@ -95,7 +96,7 @@ export interface ServiceDialogResult {
               formControlName="deviceModel"
               placeholder="Dell Latitude 5420"
               required
-            >
+            />
             @if (serviceForm.controls.deviceModel.hasError('required')) {
               <mat-error>Вкажіть модель пристрою</mat-error>
             }
@@ -103,12 +104,12 @@ export interface ServiceDialogResult {
 
           <mat-form-field>
             <mat-label>Серійний номер (S/N)</mat-label>
-            <input matInput type="text" formControlName="serialNumber" placeholder="CN-012345">
+            <input matInput type="text" formControlName="serialNumber" placeholder="CN-012345" />
           </mat-form-field>
 
           <mat-form-field>
             <mat-label>Майстер</mat-label>
-            <input matInput type="text" formControlName="technician" placeholder="Бондар Сергій">
+            <input matInput type="text" formControlName="technician" placeholder="Бондар Сергій" />
           </mat-form-field>
 
           <mat-form-field class="form-field-full">
@@ -147,7 +148,7 @@ export interface ServiceDialogResult {
 
           <mat-form-field>
             <mat-label>Вартість робіт (грн)</mat-label>
-            <input matInput type="number" min="0" step="1" formControlName="estimatedCost">
+            <input matInput type="number" min="0" step="1" formControlName="estimatedCost" />
             @if (serviceForm.controls.estimatedCost.hasError('min')) {
               <mat-error>Вартість не може бути відʼємною</mat-error>
             }
@@ -237,10 +238,8 @@ export class ServiceDialogComponent {
         const created = await this.store.addService(payload);
         this.dialogRef.close({ action: 'created', order: created });
       }
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося зберегти сервісну заявку',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося зберегти сервісну заявку'));
     } finally {
       this.saving.set(false);
     }

@@ -7,18 +7,17 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { CrmStoreService } from '../../core/crm-store.service';
+import { extractErrorMessage } from '../../core/error-utils';
 import { SaleOrder, ServiceOrder } from '../../core/models';
 import { NotificationService } from '../../core/notification.service';
-import {
-  ConfirmDialogComponent,
-  ConfirmDialogData,
-} from '../../shared/confirm-dialog.component';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { PrintA5DialogData, openPrintA5Dialog } from '../../shared/print-a5-dialog.component';
 
 type ArchiveFilter = 'all' | 'sale' | 'service';
@@ -57,6 +56,7 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatProgressBarModule,
     MatTableModule,
     MatTabsModule,
     MatTooltipModule,
@@ -68,10 +68,28 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
         <div>
           <h1 class="page-title">Архів замовлень</h1>
           <p class="page-subtitle">
-            Історія завершених продажів та сервісних заявок із можливістю повторного друку (2 × A5 на A4)
+            Історія завершених продажів та сервісних заявок із можливістю повторного друку (2 × A5
+            на A4)
           </p>
         </div>
       </div>
+
+      @if (loading()) {
+        <mat-progress-bar
+          mode="indeterminate"
+          class="page-progress-bar"
+          aria-label="Завантаження архіву"
+        />
+      }
+
+      @if (error(); as err) {
+        <div class="page-error-banner" role="alert">
+          <span>{{ err }}</span>
+          <button mat-stroked-button type="button" (click)="refreshData()">
+            Спробувати ще раз
+          </button>
+        </div>
+      }
 
       <div class="stats-grid">
         <mat-card appearance="outlined">
@@ -115,7 +133,7 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
               placeholder="№, клієнт, телефон або опис..."
               [value]="searchQuery()"
               (input)="searchQuery.set(searchInput.value)"
-            >
+            />
             @if (searchQuery()) {
               <button
                 mat-icon-button
@@ -200,65 +218,65 @@ type ArchiveRow = ArchiveSaleRow | ArchiveServiceRow;
             </td>
           </ng-container>
 
-            <ng-container matColumnDef="actions">
-              <th mat-header-cell *matHeaderCellDef class="text-right">Дії</th>
-              <td mat-cell *matCellDef="let row" class="actions-cell">
-                @if (canPrint()) {
-                  <button
-                    mat-icon-button
-                    type="button"
-                    matTooltip="Друк A4 (2 × A5)"
-                    [attr.aria-label]="'Друк документа ' + row.number"
-                    (click)="openPrint(row)"
-                  >
-                    <mat-icon aria-hidden="true">print</mat-icon>
-                  </button>
-                }
-                @if (canRestore()) {
-                  <button
-                    mat-icon-button
-                    type="button"
-                    matTooltip="Відновити"
-                    [attr.aria-label]="'Відновити ' + row.number"
-                    (click)="restore(row)"
-                  >
-                    <mat-icon aria-hidden="true">restore</mat-icon>
-                  </button>
-                }
-                @if (canDelete()) {
-                  <button
-                    mat-icon-button
-                    type="button"
-                    matTooltip="Видалити"
-                    [attr.aria-label]="'Видалити ' + row.number"
-                    (click)="remove(row)"
-                  >
-                    <mat-icon aria-hidden="true">delete</mat-icon>
-                  </button>
-                }
-              </td>
-            </ng-container>
+          <ng-container matColumnDef="actions">
+            <th mat-header-cell *matHeaderCellDef class="text-right">Дії</th>
+            <td mat-cell *matCellDef="let row" class="actions-cell">
+              @if (canPrint()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  matTooltip="Друк A4 (2 × A5)"
+                  [attr.aria-label]="'Друк документа ' + row.number"
+                  (click)="openPrint(row)"
+                >
+                  <mat-icon aria-hidden="true">print</mat-icon>
+                </button>
+              }
+              @if (canRestore()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  matTooltip="Відновити"
+                  [attr.aria-label]="'Відновити ' + row.number"
+                  (click)="restore(row)"
+                >
+                  <mat-icon aria-hidden="true">restore</mat-icon>
+                </button>
+              }
+              @if (canDelete()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  matTooltip="Видалити"
+                  [attr.aria-label]="'Видалити ' + row.number"
+                  (click)="remove(row)"
+                >
+                  <mat-icon aria-hidden="true">delete</mat-icon>
+                </button>
+              }
+            </td>
+          </ng-container>
 
-            <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
-            <tr mat-row *matRowDef="let row; columns: displayedColumns()"></tr>
+          <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns()"></tr>
 
-            <tr *matNoDataRow>
-              <td class="empty-state" [attr.colspan]="displayedColumns().length">
-                <div class="empty-state-content">
-                  <mat-icon class="empty-state-icon" aria-hidden="true">archive</mat-icon>
-                  @if (loading()) {
-                    <span>Завантаження архіву...</span>
-                  } @else if (hasActiveFilters()) {
-                    <span>Записів в архіві за вашим запитом не знайдено.</span>
-                    <button mat-stroked-button type="button" (click)="resetFilters()">
-                      Скинути фільтри
-                    </button>
-                  } @else {
-                    <span>В архіві ще немає записів.</span>
-                  }
-                </div>
-              </td>
-            </tr>
+          <tr *matNoDataRow>
+            <td class="empty-state" [attr.colspan]="displayedColumns().length">
+              <div class="empty-state-content">
+                <mat-icon class="empty-state-icon" aria-hidden="true">archive</mat-icon>
+                @if (loading()) {
+                  <span>Завантаження архіву...</span>
+                } @else if (hasActiveFilters()) {
+                  <span>Записів в архіві за вашим запитом не знайдено.</span>
+                  <button mat-stroked-button type="button" (click)="resetFilters()">
+                    Скинути фільтри
+                  </button>
+                } @else {
+                  <span>В архіві ще немає записів.</span>
+                }
+              </div>
+            </td>
+          </tr>
         </table>
       </div>
     </ng-template>
@@ -271,6 +289,7 @@ export class ArchiveComponent {
   private readonly notifications = inject(NotificationService);
 
   protected readonly loading = this.store.loading;
+  protected readonly error = this.store.error;
   protected readonly canPrint = computed(() => this.auth.hasPermission('archive.print'));
   protected readonly canRestore = computed(() => this.auth.hasPermission('archive.restore'));
   protected readonly canDelete = computed(() => this.auth.hasPermission('archive.delete'));
@@ -348,6 +367,10 @@ export class ArchiveComponent {
     this.allRows().reduce((sum, row) => sum + row.amount, 0),
   );
 
+  protected refreshData(): void {
+    void this.store.loadAll();
+  }
+
   protected resetFilters(): void {
     this.searchQuery.set('');
     this.filter.set('all');
@@ -389,10 +412,8 @@ export class ArchiveComponent {
           );
         }
       }
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося відновити запис',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося відновити запис'));
     }
   }
 
@@ -422,10 +443,8 @@ export class ArchiveComponent {
         await this.store.deleteService(row.id);
       }
       this.notifications.notify(`Запис ${row.number} видалено з архіву`);
-    } catch (err) {
-      this.notifications.notify(
-        err instanceof Error ? err.message : 'Не вдалося видалити запис з архіву',
-      );
+    } catch (err: unknown) {
+      this.notifications.notify(extractErrorMessage(err, 'Не вдалося видалити запис з архіву'));
     }
   }
 }

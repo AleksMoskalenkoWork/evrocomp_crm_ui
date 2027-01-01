@@ -9,7 +9,10 @@
     "test": "ng test",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "test:e2e:headed": "playwright test --headed"
+    "test:e2e:headed": "playwright test --headed",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json && tsc --noEmit -p tsconfig.e2e.json",
+    "format": "prettier --write \"src/**/*.{ts,scss,html}\" \"e2e/**/*.ts\" \"supabase/functions/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.{ts,scss,html}\" \"e2e/**/*.ts\" \"supabase/functions/**/*.ts\""
   },
   "private": true,
   "engines": {

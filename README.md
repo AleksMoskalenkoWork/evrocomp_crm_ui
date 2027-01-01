@@ -1,59 +1,49 @@
-# Evrocomp
+# Єврокомп CRM UI
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.34.
+Turnkey CRM web application built with **Angular 21.2** (standalone components, Signals, OnPush, Reactive Forms), **Angular Material 21.2**, **Highcharts 13**, **TypeScript 5.9**, **Supabase** (PostgreSQL + RLS + Edge Functions), **Vitest 4**, and **Playwright** with **`@axe-core/playwright`** WCAG AA checks.
 
-## Development server
+## Prerequisites
 
-To start a local development server, run:
+- **Node.js**: `>=20.19.0`
+- **npm**: `11+`
 
-```bash
-ng serve
+## Main Modules
+
+- **Dashboard** — period analytics, KPIs, trends, and Highcharts visualizations (`sales`, `service`, payments, top products, technicians)
+- **Catalog** — product CRUD, stock levels, pricing, markup (permission-gated), DB-verified 6-digit SKU generation
+- **Sales** — order creation, cart with stock validation, discounts, status updates, archiving with undo, A4 (2 × A5) print
+- **Service** — repair intake, diagnostics, work log, status lifecycle, archiving with undo, A4 (2 × A5) print
+- **Archive** — unified sales/service archive, restore, permanent delete (permission-gated), reprint
+- **Admin** — staff management, roles, and per-user permission overrides backed by the `admin-users` Supabase Edge Function
+- **Account** — personal profile editing and password change
+
+## Scripts
+
+```powershell
+# Development server
+npm start
+
+# Production build
+npm run build
+
+# Strict TypeScript typecheck (app, unit specs, E2E)
+npm run typecheck
+
+# Unit tests (Vitest)
+npm test -- --watch=false
+
+# E2E & WCAG AA accessibility tests (Playwright + Axe)
+npm run test:e2e
+npm run test:e2e:ui
+npm run test:e2e:headed
+
+# Prettier formatting
+npm run format
+npm run format:check
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+## Documentation & Standards
 
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+- QA test cases: [`docs/qa-test-cases.md`](docs/qa-test-cases.md)
+- Supabase setup: [`supabase/README.md`](supabase/README.md)
+- Engineering rules & skills: `.agents/rules/` and `.agents/skills/`

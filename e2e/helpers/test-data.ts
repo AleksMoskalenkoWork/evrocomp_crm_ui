@@ -83,28 +83,152 @@ export interface SeedCrmState {
   readonly overrides?: readonly MockOverride[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isMockUserRole(value: unknown): value is MockUser['role'] {
+  return value === 'admin' || value === 'manager' || value === 'technician' || value === 'staff';
+}
+
+function parseJsonRecord(raw: string | null): Record<string, unknown> {
+  if (!raw) {
+    return {};
+  }
+  const parsed: unknown = JSON.parse(raw);
+  return isRecord(parsed) ? parsed : {};
+}
+
+export const DEFAULT_ORDER_YEAR = new Date().getFullYear();
+
+export function formatOrderNumber(
+  prefix: 'П' | 'С',
+  seq: number,
+  year = DEFAULT_ORDER_YEAR,
+): string {
+  return `${prefix}-${year}-${String(seq).padStart(3, '0')}`;
+}
+
+function currentMonthIso(hour: number, minute: number): string {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), 1, hour, minute, 0, 0).toISOString();
+}
+
+function normalizeSeedSale(s: Partial<MockSale>, idx: number): MockSale {
+  return {
+    id: s.id ?? `s-seed-${idx}`,
+    number: s.number ?? formatOrderNumber('П', idx + 1),
+    created_at: s.created_at ?? new Date().toISOString(),
+    customer_name: s.customer_name ?? '',
+    customer_phone: s.customer_phone ?? '',
+    payment_method: s.payment_method ?? 'Готівка',
+    status: s.status ?? 'Нове',
+    previous_status: s.previous_status ?? null,
+    discount: s.discount ?? 0,
+    total: s.total ?? 0,
+    notes: s.notes ?? '',
+    sale_items: s.sale_items ? s.sale_items.map((item) => ({ ...item })) : [],
+  };
+}
+
+function normalizeSeedService(s: Partial<MockService>, idx: number): MockService {
+  return {
+    id: s.id ?? `srv-seed-${idx}`,
+    number: s.number ?? formatOrderNumber('С', idx + 1),
+    created_at: s.created_at ?? new Date().toISOString(),
+    customer_name: s.customer_name ?? '',
+    customer_phone: s.customer_phone ?? '',
+    device_type: s.device_type ?? 'Ноутбук',
+    device_model: s.device_model ?? '',
+    serial_number: s.serial_number ?? '',
+    issue_description: s.issue_description ?? '',
+    diagnostics: s.diagnostics ?? '',
+    work_done: s.work_done ?? '',
+    estimated_cost: s.estimated_cost ?? 0,
+    status: s.status ?? 'Прийнято',
+    previous_status: s.previous_status ?? null,
+    technician: s.technician ?? '',
+  };
+}
+
+function parseOverridesList(raw: unknown): MockOverride[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const result: MockOverride[] = [];
+  for (const item of raw) {
+    if (isRecord(item) && typeof item['permission'] === 'string') {
+      result.push({
+        user_id: '',
+        permission: item['permission'],
+        granted: Boolean(item['granted']),
+      });
+    }
+  }
+  return result;
+}
+
 const ROLE_PERMISSIONS: ReadonlyArray<{ role: string; permission: string }> = [
   ...[
-    'catalog.view', 'catalog.create', 'catalog.edit', 'catalog.delete', 'catalog.view_cost',
-    'sales.view', 'sales.create', 'sales.edit_status', 'sales.archive', 'sales.print',
-    'service.view', 'service.create', 'service.edit', 'service.archive', 'service.print',
-    'archive.view', 'archive.restore', 'archive.delete', 'archive.print', 'admin.manage',
+    'catalog.view',
+    'catalog.create',
+    'catalog.edit',
+    'catalog.delete',
+    'catalog.view_cost',
+    'sales.view',
+    'sales.create',
+    'sales.edit_status',
+    'sales.archive',
+    'sales.print',
+    'service.view',
+    'service.create',
+    'service.edit',
+    'service.archive',
+    'service.print',
+    'archive.view',
+    'archive.restore',
+    'archive.delete',
+    'archive.print',
+    'admin.manage',
   ].map((permission) => ({ role: 'admin', permission })),
   ...[
-    'catalog.view', 'catalog.create', 'catalog.edit', 'catalog.delete', 'catalog.view_cost',
-    'sales.view', 'sales.create', 'sales.edit_status', 'sales.archive', 'sales.print',
-    'service.view', 'service.create', 'service.edit', 'service.archive', 'service.print',
-    'archive.view', 'archive.restore', 'archive.print',
+    'catalog.view',
+    'catalog.create',
+    'catalog.edit',
+    'catalog.delete',
+    'catalog.view_cost',
+    'sales.view',
+    'sales.create',
+    'sales.edit_status',
+    'sales.archive',
+    'sales.print',
+    'service.view',
+    'service.create',
+    'service.edit',
+    'service.archive',
+    'service.print',
+    'archive.view',
+    'archive.restore',
+    'archive.print',
   ].map((permission) => ({ role: 'manager', permission })),
   ...[
     'catalog.view',
-    'service.view', 'service.create', 'service.edit', 'service.archive', 'service.print',
-    'archive.view', 'archive.print',
+    'service.view',
+    'service.create',
+    'service.edit',
+    'service.archive',
+    'service.print',
+    'archive.view',
+    'archive.print',
   ].map((permission) => ({ role: 'technician', permission })),
   ...[
     'catalog.view',
-    'sales.view', 'sales.create', 'sales.print',
-    'service.view', 'service.create', 'service.print',
+    'sales.view',
+    'sales.create',
+    'sales.print',
+    'service.view',
+    'service.create',
+    'service.print',
   ].map((permission) => ({ role: 'staff', permission })),
 ];
 
@@ -189,8 +313,8 @@ function createDefaultSales(): MockSale[] {
   return [
     {
       id: 's-1',
-      number: 'П-2026-001',
-      created_at: '2026-12-20T11:30:00.000Z',
+      number: formatOrderNumber('П', 1),
+      created_at: currentMonthIso(11, 30),
       customer_name: 'Коваленко Олександр',
       customer_phone: '+380 67 451 22 10',
       payment_method: 'Картка',
@@ -220,8 +344,8 @@ function createDefaultSales(): MockSale[] {
     },
     {
       id: 's-2',
-      number: 'П-2026-002',
-      created_at: '2026-12-12T15:10:00.000Z',
+      number: formatOrderNumber('П', 2),
+      created_at: currentMonthIso(15, 10),
       customer_name: 'ТОВ "Смарт Офіс"',
       customer_phone: '+380 50 901 33 44',
       payment_method: 'Безготівковий',
@@ -248,8 +372,8 @@ function createDefaultServices(): MockService[] {
   return [
     {
       id: 'r-1',
-      number: 'С-2026-001',
-      created_at: '2026-12-22T09:45:00.000Z',
+      number: formatOrderNumber('С', 1),
+      created_at: currentMonthIso(9, 45),
       customer_name: 'Мельник Ірина',
       customer_phone: '+380 93 214 88 05',
       device_type: 'Ноутбук',
@@ -265,8 +389,8 @@ function createDefaultServices(): MockService[] {
     },
     {
       id: 'r-2',
-      number: 'С-2026-002',
-      created_at: '2026-12-10T14:20:00.000Z',
+      number: formatOrderNumber('С', 2),
+      created_at: currentMonthIso(14, 20),
       customer_name: 'Ткаченко Дмитро',
       customer_phone: '+380 63 778 19 02',
       device_type: 'Стаціонарний ПК',
@@ -371,11 +495,11 @@ export async function installSupabaseMock(
     : createDefaultProducts();
 
   const sales: MockSale[] = initial?.sales
-    ? (initial.sales as MockSale[]).map((s) => ({ ...s }))
+    ? initial.sales.map(normalizeSeedSale)
     : createDefaultSales();
 
   const services: MockService[] = initial?.services
-    ? (initial.services as MockService[]).map((s) => ({ ...s }))
+    ? initial.services.map(normalizeSeedService)
     : createDefaultServices();
 
   if (initial?.users) {
@@ -434,16 +558,25 @@ export async function installSupabaseMock(
     const pathname = url.pathname;
     const accept = req.headers()['accept'] ?? '';
     const wantsObject = accept.includes('application/vnd.pgrst.object+json');
-    const bodyText = req.postData();
-    const body = bodyText ? (JSON.parse(bodyText) as Record<string, unknown>) : {};
+    const body = parseJsonRecord(req.postData());
 
     // AUTH endpoints
     if (pathname === '/auth/v1/token' && method === 'POST') {
-      const email = String(body['email'] ?? '').trim().toLowerCase();
+      const email = String(body['email'] ?? '')
+        .trim()
+        .toLowerCase();
       const password = String(body['password'] ?? '');
       const user = users.find((u) => u.email.toLowerCase() === email && u.password === password);
       if (!user) {
-        return buildJson(route, { error: 'invalid_grant', error_description: 'Invalid login credentials', msg: 'Invalid login credentials' }, 400);
+        return buildJson(
+          route,
+          {
+            error: 'invalid_grant',
+            error_description: 'Invalid login credentials',
+            msg: 'Invalid login credentials',
+          },
+          400,
+        );
       }
       const token = createFakeJwt(user);
       return buildJson(route, {
@@ -489,7 +622,9 @@ export async function installSupabaseMock(
       }
       const action = String(body['action'] ?? '');
       if (action === 'create') {
-        const email = String(body['email'] ?? '').trim().toLowerCase();
+        const email = String(body['email'] ?? '')
+          .trim()
+          .toLowerCase();
         if (users.some((u) => u.email.toLowerCase() === email)) {
           return buildJson(route, { error: 'Користувач із таким email уже існує' }, 400);
         }
@@ -499,17 +634,14 @@ export async function installSupabaseMock(
           password: String(body['password'] ?? ''),
           first_name: String(body['firstName'] ?? '').trim(),
           last_name: String(body['lastName'] ?? '').trim(),
-          role: (body['role'] as MockUser['role']) ?? 'staff',
+          role: isMockUserRole(body['role']) ? body['role'] : 'staff',
           is_active: body['isActive'] !== false,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         };
         users.unshift(newUser);
-        const rawOverrides = Array.isArray(body['overrides'])
-          ? (body['overrides'] as { permission: string; granted: boolean }[])
-          : [];
-        for (const o of rawOverrides) {
-          overrides.push({ user_id: newUser.id, permission: o.permission, granted: Boolean(o.granted) });
+        for (const o of parseOverridesList(body['overrides'])) {
+          overrides.push({ user_id: newUser.id, permission: o.permission, granted: o.granted });
         }
         return buildJson(route, { userId: newUser.id }, 201);
       }
@@ -518,7 +650,7 @@ export async function installSupabaseMock(
         if (!target) return buildJson(route, { error: 'Користувача не знайдено' }, 404);
         target.first_name = String(body['firstName'] ?? target.first_name).trim();
         target.last_name = String(body['lastName'] ?? target.last_name).trim();
-        target.role = (body['role'] as MockUser['role']) ?? target.role;
+        target.role = isMockUserRole(body['role']) ? body['role'] : target.role;
         target.is_active = Boolean(body['isActive']);
         target.updated_at = new Date().toISOString();
         if (typeof body['password'] === 'string' && body['password']) {
@@ -528,8 +660,8 @@ export async function installSupabaseMock(
           for (let i = overrides.length - 1; i >= 0; i--) {
             if (overrides[i].user_id === target.id) overrides.splice(i, 1);
           }
-          for (const o of body['overrides'] as { permission: string; granted: boolean }[]) {
-            overrides.push({ user_id: target.id, permission: o.permission, granted: Boolean(o.granted) });
+          for (const o of parseOverridesList(body['overrides'])) {
+            overrides.push({ user_id: target.id, permission: o.permission, granted: o.granted });
           }
         }
         return buildJson(route, { userId: target.id });
@@ -561,7 +693,9 @@ export async function installSupabaseMock(
     }
 
     if (pathname === '/rest/v1/rpc/check_sku_duplicate' && method === 'POST') {
-      const sku = String(body['p_sku'] ?? '').trim().toLowerCase();
+      const sku = String(body['p_sku'] ?? '')
+        .trim()
+        .toLowerCase();
       const excludeId = body['p_exclude_product_id'];
       const found =
         sku !== '' &&
@@ -643,7 +777,11 @@ export async function installSupabaseMock(
       if (method === 'GET') {
         const rows = idFilter ? users.filter((u) => u.id === idFilter) : users;
         const data = rows.map(userProfileJson);
-        return buildJson(route, wantsObject ? data[0] ?? null : data, wantsObject && !data[0] ? 404 : 200);
+        return buildJson(
+          route,
+          wantsObject ? (data[0] ?? null) : data,
+          wantsObject && !data[0] ? 404 : 200,
+        );
       }
       if (method === 'PATCH') {
         const target = users.find((u) => u.id === idFilter);
@@ -666,9 +804,7 @@ export async function installSupabaseMock(
 
     if (pathname === '/rest/v1/user_permissions' && method === 'GET') {
       const userIdFilter = parseEqFilter(url.searchParams.get('user_id'));
-      const rows = userIdFilter
-        ? overrides.filter((o) => o.user_id === userIdFilter)
-        : overrides;
+      const rows = userIdFilter ? overrides.filter((o) => o.user_id === userIdFilter) : overrides;
       return buildJson(route, rows);
     }
 
@@ -676,7 +812,7 @@ export async function installSupabaseMock(
       const idFilter = parseEqFilter(url.searchParams.get('id'));
       if (method === 'GET') {
         const rows = idFilter ? products.filter((p) => p.id === idFilter) : products;
-        return buildJson(route, wantsObject ? rows[0] ?? null : rows);
+        return buildJson(route, wantsObject ? (rows[0] ?? null) : rows);
       }
       if (method === 'POST') {
         const sku = String(body['sku'] ?? '').trim();
@@ -715,7 +851,7 @@ export async function installSupabaseMock(
       const idFilter = parseEqFilter(url.searchParams.get('id'));
       if (method === 'GET') {
         const rows = idFilter ? sales.filter((s) => s.id === idFilter) : sales;
-        return buildJson(route, wantsObject ? rows[0] ?? null : rows);
+        return buildJson(route, wantsObject ? (rows[0] ?? null) : rows);
       }
       if (method === 'PATCH') {
         const target = sales.find((s) => s.id === idFilter);
@@ -734,7 +870,7 @@ export async function installSupabaseMock(
       const idFilter = parseEqFilter(url.searchParams.get('id'));
       if (method === 'GET') {
         const rows = idFilter ? services.filter((s) => s.id === idFilter) : services;
-        return buildJson(route, wantsObject ? rows[0] ?? null : rows);
+        return buildJson(route, wantsObject ? (rows[0] ?? null) : rows);
       }
       if (method === 'PATCH') {
         const target = services.find((s) => s.id === idFilter);
@@ -778,10 +914,10 @@ export async function installSupabaseMock(
         );
       }
       if (state.sales) {
-        sales.splice(0, sales.length, ...(state.sales as MockSale[]).map((s) => ({ ...s })));
+        sales.splice(0, sales.length, ...state.sales.map(normalizeSeedSale));
       }
       if (state.services) {
-        services.splice(0, services.length, ...(state.services as MockService[]).map((s) => ({ ...s })));
+        services.splice(0, services.length, ...state.services.map(normalizeSeedService));
       }
       if (state.users) {
         for (const u of state.users) {

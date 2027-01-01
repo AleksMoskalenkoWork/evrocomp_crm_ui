@@ -39,6 +39,8 @@ describe('App UI smoke tests', () => {
         },
       ]),
       loading: signal(false),
+      error: signal<string | null>(null),
+      loadAll: vi.fn(async () => undefined),
     };
 
     await TestBed.configureTestingModule({
@@ -63,13 +65,14 @@ describe('App UI smoke tests', () => {
     const element = getElement(fixture.nativeElement);
 
     const heading = element.querySelector('h1');
-    const submitBtn = element.querySelector('button[type="submit"]') as HTMLButtonElement | null;
+    const submitBtn = element.querySelector('button[type="submit"]');
     const inputs = element.querySelectorAll('input');
 
     expect(heading?.textContent).toContain('Вас вітає');
     expect(inputs.length).toBe(2);
+    expect(submitBtn instanceof HTMLButtonElement).toBe(true);
     expect(submitBtn?.textContent).toContain('Вхід');
-    expect(submitBtn?.disabled).toBe(true);
+    expect(submitBtn instanceof HTMLButtonElement && submitBtn.disabled).toBe(true);
   });
 
   it('renders CatalogComponent with Material table, stats, markup columns, and action buttons', () => {
